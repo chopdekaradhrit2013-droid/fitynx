@@ -1,22 +1,21 @@
 import { Router } from "express";
+import {
+  PRIMARY_GEMINI_MODEL,
+  callGemini,
+  hasConfiguredGeminiKey,
+  parseGeminiJson,
+} from "../gemini.js";
 
 const router = Router();
 
-function getApiKey(customKey?: string): string | null {
-  if (customKey && typeof customKey === "string" && customKey.trim()) {
-    return customKey.trim();
-  }
-  return process.env.GEMINI_API_KEY || null;
-}
-
 // GET /api/ai/status - Check if Gemini AI is active
 router.get("/status", (req, res): void => {
-  const hasKey = !!process.env.GEMINI_API_KEY;
+  const hasKey = hasConfiguredGeminiKey();
   res.json({
     active: hasKey,
-    model: "gemini-2.0-flash",
+    model: PRIMARY_GEMINI_MODEL,
     message: hasKey
-      ? "Google Gemini 2.0 Flash is connected."
+      ? "Google Gemini Flash is connected."
       : "Gemini API key not configured on server. You can provide your key in Studio Settings.",
   });
 });
@@ -25,9 +24,8 @@ router.get("/status", (req, res): void => {
 router.post("/analyze", async (req, res): Promise<void> => {
   try {
     const { image, apiKey: customKey } = req.body;
-    const apiKey = getApiKey(customKey);
 
-    if (!apiKey) {
+    if (!hasConfiguredGeminiKey(customKey)) {
       res.status(400).json({
         error: "Google Gemini API key required. Add GEMINI_API_KEY to server/.env or configure it in Studio Settings.",
       });
@@ -64,53 +62,35 @@ Return ONLY valid JSON matching this exact structure:
   "stylingTip": "One sentence fashion styling advice on how to wear this piece."
 }`;
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 9000);
-
-    const response = await fetch(geminiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: controller.signal,
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              {
-                inline_data: {
-                  mime_type: mimeType,
-                  data: base64Data,
-                },
+    const result = await callGemini({
+      customKey,
+      timeoutMs: 10000,
+      contents: [
+        {
+          parts: [
+            { text: prompt },
+            {
+              inline_data: {
+                mime_type: mimeType,
+                data: base64Data,
               },
-            ],
-          },
-        ],
-        generationConfig: {
-          response_mime_type: "application/json",
-          temperature: 0.2,
+            },
+          ],
         },
-      }),
+      ],
+      generationConfig: {
+        response_mime_type: "application/json",
+        temperature: 0.2,
+      },
     });
-    clearTimeout(timeoutId);
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("Gemini API error:", errorText);
-      res.status(response.status).json({ error: `Gemini API call failed: ${errorText}` });
+    if (!result.ok) {
+      console.error("Gemini API error:", result.error);
+      res.status(result.status).json({ error: `Gemini API call failed: ${result.error}` });
       return;
     }
 
-    const geminiData = await response.json();
-    const rawContent = geminiData.candidates?.[0]?.content?.parts?.[0]?.text;
-
-    if (!rawContent) {
-      res.status(500).json({ error: "Gemini did not return analysis text" });
-      return;
-    }
-
-    const parsed = JSON.parse(rawContent);
+    const parsed = parseGeminiJson(result.text);
     res.json({ analysis: parsed });
   } catch (err) {
     console.error("AI analyze error:", err);
@@ -146,14 +126,13 @@ router.post("/extract-outfit", async (req, res): Promise<void> => {
 
   try {
     const { image, apiKey: customKey } = req.body;
-    const apiKey = getApiKey(customKey);
 
     if (!image || typeof image !== "string") {
       res.status(400).json({ error: "Outfit image is required" });
       return;
     }
 
-    if (!apiKey) {
+    if (!hasConfiguredGeminiKey(customKey)) {
       // Instant graceful fallback when no key is configured
       res.json(fallbackResponse);
       return;
@@ -211,52 +190,35 @@ Return ONLY valid JSON matching this exact structure:
   ]
 }`;
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 9000);
-
-    const response = await fetch(geminiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: controller.signal,
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              {
-                inline_data: {
-                  mime_type: mimeType,
-                  data: base64Data,
-                },
+    const result = await callGemini({
+      customKey,
+      timeoutMs: 10000,
+      contents: [
+        {
+          parts: [
+            { text: prompt },
+            {
+              inline_data: {
+                mime_type: mimeType,
+                data: base64Data,
               },
-            ],
-          },
-        ],
-        generationConfig: {
-          response_mime_type: "application/json",
-          temperature: 0.1,
+            },
+          ],
         },
-      }),
+      ],
+      generationConfig: {
+        response_mime_type: "application/json",
+        temperature: 0.1,
+      },
     });
-    clearTimeout(timeoutId);
 
-    if (!response.ok) {
-      console.warn("Gemini outfit extraction returned non-ok, using smart fallback");
+    if (!result.ok) {
+      console.warn("Gemini outfit extraction returned non-ok, using smart fallback:", result.error);
       res.json(fallbackResponse);
       return;
     }
 
-    const geminiData = await response.json();
-    const rawContent = geminiData.candidates?.[0]?.content?.parts?.[0]?.text;
-
-    if (!rawContent) {
-      res.json(fallbackResponse);
-      return;
-    }
-
-    const parsed = JSON.parse(rawContent);
+    const parsed = parseGeminiJson(result.text);
     res.json(parsed);
   } catch (err) {
     console.warn("AI extract-outfit error/timeout, using smart fallback:", err);
@@ -268,9 +230,8 @@ Return ONLY valid JSON matching this exact structure:
 router.post("/style", async (req, res): Promise<void> => {
   try {
     const { brief, items, apiKey: customKey } = req.body;
-    const apiKey = getApiKey(customKey);
 
-    if (!apiKey) {
+    if (!hasConfiguredGeminiKey(customKey)) {
       res.status(400).json({ error: "Google Gemini API key required" });
       return;
     }
@@ -313,30 +274,22 @@ Return ONLY valid JSON matching this exact structure:
   "scoreNote": "Score rationale"
 }`;
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
-
-    const response = await fetch(geminiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          response_mime_type: "application/json",
-          temperature: 0.4,
-        },
-      }),
+    const result = await callGemini({
+      customKey,
+      timeoutMs: 15000,
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        response_mime_type: "application/json",
+        temperature: 0.4,
+      },
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      res.status(response.status).json({ error: `Gemini stylist failed: ${errorText}` });
+    if (!result.ok) {
+      res.status(result.status).json({ error: `Gemini stylist failed: ${result.error}` });
       return;
     }
 
-    const geminiData = await response.json();
-    const rawContent = geminiData.candidates?.[0]?.content?.parts?.[0]?.text;
-    const parsed = JSON.parse(rawContent);
-
+    const parsed = parseGeminiJson(result.text);
     res.json({ look: parsed });
   } catch (err) {
     console.error("AI style error:", err);
@@ -348,9 +301,8 @@ Return ONLY valid JSON matching this exact structure:
 router.post("/chat", async (req, res): Promise<void> => {
   try {
     const { message, history, items, apiKey: customKey } = req.body;
-    const apiKey = getApiKey(customKey);
 
-    if (!apiKey) {
+    if (!hasConfiguredGeminiKey(customKey)) {
       res.status(400).json({
         error: "Google Gemini API key required. Please configure your key in Studio Settings.",
       });
@@ -416,28 +368,22 @@ GUIDELINES:
       parts: [{ text: message }],
     });
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
-
-    const response = await fetch(geminiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents,
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 1000,
-        },
-      }),
+    const result = await callGemini({
+      customKey,
+      timeoutMs: 18000,
+      contents,
+      generationConfig: {
+        temperature: 0.7,
+        maxOutputTokens: 1000,
+      },
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      res.status(response.status).json({ error: `Gemini stylist chat failed: ${errorText}` });
+    if (!result.ok) {
+      res.status(result.status).json({ error: `Gemini stylist chat failed: ${result.error}` });
       return;
     }
 
-    const geminiData = await response.json();
-    const rawReply = geminiData.candidates?.[0]?.content?.parts?.[0]?.text || "I couldn't compose a reply at this moment.";
+    const rawReply = result.text || "I couldn't compose a reply at this moment.";
 
     // Parse any embedded ```look block
     let replyText = rawReply;

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { callGemini, hasConfiguredGeminiKey, parseGeminiJson } from "../gemini.js";
 
 const router = Router();
 
@@ -7,10 +8,6 @@ interface SearchResult {
   thumbnail: string;
   image: string;
   source: string;
-}
-
-function getGeminiApiKey(customKey?: string): string | undefined {
-  return customKey || process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || undefined;
 }
 
 // Curated high-resolution studio flat-lay pieces library covering all categories
@@ -370,54 +367,41 @@ router.post("/search-by-image", async (req, res): Promise<void> => {
     let visualQuery = "clothing product studio flat lay";
     let visualTitle = "Identified Garment";
 
-    const apiKey = getGeminiApiKey(customKey);
-    if (apiKey) {
+    if (hasConfiguredGeminiKey(customKey)) {
       try {
-        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 4500);
-
-        const geminiRes = await fetch(geminiUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    text: `Analyze this garment image visually.
+        const result = await callGemini({
+          customKey,
+          timeoutMs: 6000,
+          contents: [
+            {
+              parts: [
+                {
+                  text: `Analyze this garment image visually.
 CRITICAL: Accurately distinguish shorts (half-pants) from jeans and trousers. If the garment ends at or above the knees, classify as 'shorts'. If it is a skirt, classify as 'skirt'. NEVER classify shorts as jeans.
-Identify: garment type (shorts, skirt, jeans, trousers, tee, shirt, knit, jacket, dress), exact color tone, style.
+Identify: garment type (shorts, skirt, jeans, trousers, tee, shirt, knit, jacket, leather_jacket, dress), exact color tone, style.
 Generate a concise 3 to 4 word search phrase, e.g. "olive cargo shorts", "black pleated skirt", "white crewneck t-shirt".
 Return ONLY JSON:
 {"title": "Product title", "query": "3-4 word phrase"}`,
+                },
+                {
+                  inline_data: {
+                    mime_type: mimeType,
+                    data: base64Data,
                   },
-                  {
-                    inline_data: {
-                      mime_type: mimeType,
-                      data: base64Data,
-                    },
-                  },
-                ],
-              },
-            ],
-            generationConfig: {
-              response_mime_type: "application/json",
-              temperature: 0.1,
+                },
+              ],
             },
-          }),
+          ],
+          generationConfig: {
+            response_mime_type: "application/json",
+            temperature: 0.1,
+          },
         });
-        clearTimeout(timer);
 
-        if (geminiRes.ok) {
-          const geminiData = await geminiRes.json();
-          const raw = geminiData.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed.query) visualQuery = parsed.query;
-            if (parsed.title) visualTitle = parsed.title;
-          }
+        if (result.ok) {
+          const parsed = parseGeminiJson(result.text);
+          if (parsed.query) visualQuery = parsed.query;
+          if (parsed.title) visualTitle = parsed.title;
         }
       } catch (geminiErr) {
         console.warn("Gemini visual feature extraction skipped/timed out:", geminiErr);

@@ -33,7 +33,7 @@ export default function Settings() {
     api.ai.status()
       .then(res => {
         setServerActive(res.active);
-        setServerAiStatus(res.active ? "Gemini 2.0 Flash Connected (Server)" : "No server key detected");
+        setServerAiStatus(res.active ? "Gemini Flash Connected (Server)" : "No server key detected");
       })
       .catch(() => {
         setServerAiStatus("Offline / Local mode active");
@@ -129,16 +129,19 @@ export default function Settings() {
           <div className="space-y-3">
             <p className="flex items-center gap-1.5 text-xs text-foreground font-medium">
               <Sparkles className="size-4 text-[#F26A4B]" />
-              {serverActive || geminiKey ? "Gemini 2.0 Flash Active" : "Local Rules-Based AI Active"}
+              {serverActive || geminiKey ? "Gemini Flash Active" : "Local Rules-Based AI Active"}
+              <span className="ml-auto font-mono text-[10px] text-muted-foreground">{serverAiStatus}</span>
             </p>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Connect your Gemini API key to enable visual garment fabric detection, automated styling descriptions, and studio matching.
+              {serverActive
+                ? "Server Gemini keys are loaded and ready. Optionally enter a personal Gemini API key below to override."
+                : "Connect your Gemini API key to enable visual garment fabric detection, automated styling descriptions, and studio matching."}
             </p>
             <div className="relative mt-2">
               <Key className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
               <input
                 type={showKey ? "text" : "password"}
-                placeholder="AIzaSy... (Gemini API Key)"
+                placeholder="AQ... or AIzaSy... (Optional override key)"
                 value={geminiKey}
                 onChange={e => setGeminiKey(e.target.value)}
                 className="w-full rounded-xl border border-border bg-background pl-9 pr-20 py-2 text-xs text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -236,7 +239,7 @@ export default function Settings() {
       </div>
 
       <p className="text-xs leading-5 text-muted-foreground">
-        How the stylist works: looks are composed on-device and via Google Gemini 2.0 Flash with color harmony theory, occasion formality, thermal layering, and visual studio matching. Your wardrobe stays personal and synced to your account.
+        How the stylist works: looks are composed on-device and via Google Gemini Flash with color harmony theory, occasion formality, thermal layering, and visual studio matching. Your wardrobe stays personal and synced to your account.
       </p>
     </div>
   );
