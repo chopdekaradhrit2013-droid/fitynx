@@ -3,7 +3,7 @@ import { EmptyState, Field, LinkButton, PageHeader } from "@/components/site/stu
 import { Button } from "@/components/ui/button";
 import { actions, uid, useStore } from "@/lib/store";
 import { composeLooks, OCCASIONS, VIBES, WEATHER, type Brief } from "@/lib/stylist";
-import { api, getSavedGeminiKey } from "@/lib/api";
+import { api } from "@/lib/api";
 import type { Look } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
@@ -86,8 +86,7 @@ export default function StylistPage() {
   const runGemini = async () => {
     setBusy(true);
     try {
-      const apiKey = getSavedGeminiKey() || undefined;
-      const res = await api.ai.style(brief, items, apiKey);
+      const res = await api.ai.style(brief, items);
       if (res?.look) {
         const gl = res.look;
         const validItemIds = (gl.itemIds || []).filter((id: string) => items.some(i => i.id === id));

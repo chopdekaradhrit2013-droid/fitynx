@@ -7,7 +7,7 @@ import ClothingRailHero, { type GarmentKind, type RailGarment } from "@/componen
 import { nameColor } from "@/lib/color";
 import { actions, uid, useStore } from "@/lib/store";
 import { analyzeFile, createFastThumbnail, defaultName, readFile, type Analysis } from "@/lib/imaging";
-import { api, getSavedGeminiKey } from "@/lib/api";
+import { api } from "@/lib/api";
 import { GARMENT_TYPES, GROUP_LABELS, type GarmentType, type Group, type WardrobeItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Camera, Check, GalleryHorizontal, Globe, Layers, LayoutGrid, Loader2, Plus, Search, Shirt, Sparkles, Trash2, Upload, User, WandSparkles } from "lucide-react";
@@ -312,9 +312,8 @@ function AddModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const handleGeminiAnalyze = async (d: Draft) => {
     setAnalyzingKey(d.key);
     try {
-      const apiKey = getSavedGeminiKey() || undefined;
       const fastThumb = await createFastThumbnail(d.image, 640);
-      const res = await api.ai.analyze(fastThumb, apiKey);
+      const res = await api.ai.analyze(fastThumb);
       if (res?.analysis) {
         const a = res.analysis;
         patch(d.key, {
@@ -326,7 +325,7 @@ function AddModal({ open, onClose }: { open: boolean; onClose: () => void }) {
         toast.success(`Gemini recognized: ${a.name}`);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gemini analysis failed. Check API key in Settings.");
+      toast.error(err instanceof Error ? err.message : "AI analysis failed. Please try again in a moment.");
     } finally {
       setAnalyzingKey(null);
     }
@@ -531,8 +530,7 @@ function EditModal({ item, onClose }: { item: WardrobeItem | null; onClose: () =
   const handleGemini = async () => {
     setAnalyzing(true);
     try {
-      const apiKey = getSavedGeminiKey() || undefined;
-      const res = await api.ai.analyze(image, apiKey);
+      const res = await api.ai.analyze(image);
       if (res?.analysis) {
         const a = res.analysis;
         setName(a.name || name);
@@ -542,7 +540,7 @@ function EditModal({ item, onClose }: { item: WardrobeItem | null; onClose: () =
         toast.success(`Gemini recognized: ${a.name}`);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Gemini analysis failed. Check API key in Settings.");
+      toast.error(err instanceof Error ? err.message : "AI analysis failed. Please try again in a moment.");
     } finally {
       setAnalyzing(false);
     }

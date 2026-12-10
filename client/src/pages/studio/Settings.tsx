@@ -3,8 +3,8 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { actions, useStore } from "@/lib/store";
-import { api, getSavedGeminiKey, saveGeminiKey } from "@/lib/api";
-import { Check, Download, Eye, EyeOff, Key, LogOut, Moon, ShieldCheck, Sparkles, Sun, Trash2, Upload } from "lucide-react";
+import { api } from "@/lib/api";
+import { Download, LogOut, Moon, ShieldCheck, Sparkles, Sun, Trash2, Upload } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -24,8 +24,6 @@ export default function Settings() {
   const { user, signOut } = useAuth();
   const [, setLocation] = useLocation();
 
-  const [geminiKey, setGeminiKey] = useState(getSavedGeminiKey() || "");
-  const [showKey, setShowKey] = useState(false);
   const [serverAiStatus, setServerAiStatus] = useState<string>("Checking...");
   const [serverActive, setServerActive] = useState(false);
 
@@ -33,10 +31,10 @@ export default function Settings() {
     api.ai.status()
       .then(res => {
         setServerActive(res.active);
-        setServerAiStatus(res.active ? "Gemini Flash Connected (Server)" : "No server key detected");
+        setServerAiStatus(res.active ? "Connected" : "Local Fallback");
       })
       .catch(() => {
-        setServerAiStatus("Offline / Local mode active");
+        setServerAiStatus("Local Mode");
       });
   }, []);
 
@@ -125,61 +123,18 @@ export default function Settings() {
         </Card>
 
         {/* Google Gemini AI */}
-        <Card label="Intelligence" title="Google Gemini AI">
+        <Card label="Intelligence" title="FITYNX AI Studio">
           <div className="space-y-3">
             <p className="flex items-center gap-1.5 text-xs text-foreground font-medium">
               <Sparkles className="size-4 text-[#F26A4B]" />
-              {serverActive || geminiKey ? "Gemini Flash Active" : "Local Rules-Based AI Active"}
+              {serverActive ? "Gemini Flash Active" : "Local Stylist Engine Active"}
               <span className="ml-auto font-mono text-[10px] text-muted-foreground">{serverAiStatus}</span>
             </p>
             <p className="text-xs text-muted-foreground leading-relaxed">
               {serverActive
-                ? "Server Gemini keys are loaded and ready. Optionally enter a personal Gemini API key below to override."
-                : "Connect your Gemini API key to enable visual garment fabric detection, automated styling descriptions, and studio matching."}
+                ? "Built-in FITYNX AI is enabled automatically for your account — powering garment fabric detection, outfit composition, stylist chat, and studio photo matching."
+                : "Instant on-device styling rules and color harmony matching are active automatically. Server AI connects seamlessly whenever available."}
             </p>
-            <div className="relative mt-2">
-              <Key className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
-              <input
-                type={showKey ? "text" : "password"}
-                placeholder="AQ... or AIzaSy... (Optional override key)"
-                value={geminiKey}
-                onChange={e => setGeminiKey(e.target.value)}
-                className="w-full rounded-xl border border-border bg-background pl-9 pr-20 py-2 text-xs text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-              />
-              <button
-                type="button"
-                onClick={() => setShowKey(!showKey)}
-                className="absolute right-2.5 top-2 text-muted-foreground hover:text-foreground text-[11px]"
-              >
-                {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-              </button>
-            </div>
-            <div className="flex gap-2 pt-1">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  saveGeminiKey(geminiKey);
-                  toast.success(geminiKey ? "Saved Gemini API key!" : "Cleared Gemini API key");
-                }}
-              >
-                Save key
-              </Button>
-              {geminiKey && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setGeminiKey("");
-                    saveGeminiKey(null);
-                    toast("Cleared key");
-                  }}
-                  className="text-xs text-muted-foreground hover:text-destructive"
-                >
-                  Clear
-                </Button>
-              )}
-            </div>
           </div>
         </Card>
 

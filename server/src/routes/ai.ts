@@ -16,7 +16,7 @@ router.get("/status", (req, res): void => {
     model: PRIMARY_GEMINI_MODEL,
     message: hasKey
       ? "Google Gemini Flash is connected."
-      : "Gemini API key not configured on server. You can provide your key in Studio Settings.",
+      : "Server AI key not configured yet.",
   });
 });
 
@@ -26,8 +26,8 @@ router.post("/analyze", async (req, res): Promise<void> => {
     const { image, apiKey: customKey } = req.body;
 
     if (!hasConfiguredGeminiKey(customKey)) {
-      res.status(400).json({
-        error: "Google Gemini API key required. Add GEMINI_API_KEY to server/.env or configure it in Studio Settings.",
+      res.status(503).json({
+        error: "AI service is not configured on the server (missing GEMINI_API_KEY).",
       });
       return;
     }
@@ -232,7 +232,7 @@ router.post("/style", async (req, res): Promise<void> => {
     const { brief, items, apiKey: customKey } = req.body;
 
     if (!hasConfiguredGeminiKey(customKey)) {
-      res.status(400).json({ error: "Google Gemini API key required" });
+      res.status(503).json({ error: "AI styling service is not configured on the server (missing GEMINI_API_KEY)." });
       return;
     }
 
@@ -303,8 +303,8 @@ router.post("/chat", async (req, res): Promise<void> => {
     const { message, history, items, apiKey: customKey } = req.body;
 
     if (!hasConfiguredGeminiKey(customKey)) {
-      res.status(400).json({
-        error: "Google Gemini API key required. Please configure your key in Studio Settings.",
+      res.status(503).json({
+        error: "AI stylist is not configured on the server yet (missing GEMINI_API_KEY).",
       });
       return;
     }

@@ -70,8 +70,8 @@ export async function callGemini({
   if (keys.length === 0) {
     return {
       ok: false,
-      status: 400,
-      error: "Google Gemini API key required. Add GEMINI_API_KEY to server/.env or configure it in Studio Settings.",
+      status: 503,
+      error: "AI styling service is not configured on the server (missing GEMINI_API_KEY).",
     };
   }
 

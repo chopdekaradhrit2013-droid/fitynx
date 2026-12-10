@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { api, getSavedGeminiKey } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { GARMENT_TYPES, type WardrobeItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -68,14 +68,12 @@ export function AiStylistDrawer({ open, onClose }: AiStylistDrawerProps) {
     setBusy(true);
 
     try {
-      const apiKey = getSavedGeminiKey() || undefined;
       const history = messages.map(m => ({ role: m.role, text: m.text }));
 
       const res = await api.ai.chat({
         message: text,
         history,
         items,
-        apiKey,
       });
 
       const modelMsg: Message = {
@@ -92,7 +90,7 @@ export function AiStylistDrawer({ open, onClose }: AiStylistDrawerProps) {
         {
           id: `err_${Date.now()}`,
           role: "model",
-          text: err instanceof Error ? err.message : "Sorry, I had trouble styling right now. Please check your Gemini API key in Settings.",
+          text: err instanceof Error ? err.message : "Sorry, I had trouble styling right now. Please try again in a moment.",
         },
       ]);
     } finally {

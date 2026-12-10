@@ -2,7 +2,7 @@ import * as React from "react";
 import { Modal } from "./Modal";
 import { Button } from "@/components/ui/button";
 import { LensMatchModal } from "./LensMatchModal";
-import { api, getSavedGeminiKey, type ExtractedGarment } from "@/lib/api";
+import { api, type ExtractedGarment } from "@/lib/api";
 import { cropImageRegion, analyzeFile, createFastThumbnail, extractGarmentDominantColor, classifyGarmentPiece } from "@/lib/imaging";
 import { nameColor } from "@/lib/color";
 import { GARMENT_TYPES, GROUP_LABELS, type GarmentType, type Group } from "@/lib/types";
@@ -73,7 +73,6 @@ export function OutfitExtractorModal({
     async function extract() {
       setAnalyzing(true);
       try {
-        const apiKey = getSavedGeminiKey() || undefined;
         let detectedGarments: ExtractedGarment[] = [];
 
         // 1. Create a lightweight 640px JPEG thumbnail (~35KB) for lightning-fast network transfer
@@ -81,7 +80,7 @@ export function OutfitExtractorModal({
 
         try {
           const timeoutPromise = new Promise<null>(resolve => setTimeout(() => resolve(null), 8500));
-          const apiPromise = api.ai.extractOutfit(fastThumb, apiKey);
+          const apiPromise = api.ai.extractOutfit(fastThumb);
           const res = await Promise.race([apiPromise, timeoutPromise]);
           if (res?.garments && res.garments.length > 0) {
             detectedGarments = res.garments;

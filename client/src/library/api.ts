@@ -225,8 +225,7 @@ export const api = {
     },
 
     async searchByImage(
-      image: string,
-      apiKey?: string
+      image: string
     ): Promise<{
       lensUrl?: string;
       query: string;
@@ -240,7 +239,7 @@ export const api = {
         results: Array<{ title: string; thumbnail: string; image: string; source: string }>;
       }>("/api/lens/search-by-image", {
         method: "POST",
-        body: JSON.stringify({ image, apiKey }),
+        body: JSON.stringify({ image }),
       });
     },
 
@@ -256,7 +255,7 @@ export const api = {
       return request<{ active: boolean; model: string; message: string }>("/api/ai/status");
     },
 
-    async analyze(image: string, apiKey?: string): Promise<{
+    async analyze(image: string): Promise<{
       analysis: {
         name: string;
         garmentType: string;
@@ -270,21 +269,21 @@ export const api = {
     }> {
       return request("/api/ai/analyze", {
         method: "POST",
-        body: JSON.stringify({ image, apiKey }),
+        body: JSON.stringify({ image }),
       });
     },
 
-    async style(brief: any, items: WardrobeItem[], apiKey?: string): Promise<{ look: any }> {
+    async style(brief: any, items: WardrobeItem[]): Promise<{ look: any }> {
       return request("/api/ai/style", {
         method: "POST",
-        body: JSON.stringify({ brief, items, apiKey }),
+        body: JSON.stringify({ brief, items }),
       });
     },
 
-    async extractOutfit(image: string, apiKey?: string): Promise<ExtractedOutfitResult> {
+    async extractOutfit(image: string): Promise<ExtractedOutfitResult> {
       return request("/api/ai/extract-outfit", {
         method: "POST",
-        body: JSON.stringify({ image, apiKey }),
+        body: JSON.stringify({ image }),
       });
     },
 
@@ -292,7 +291,6 @@ export const api = {
       message: string;
       history?: { role: "user" | "model"; text: string }[];
       items: WardrobeItem[];
-      apiKey?: string;
     }): Promise<{
       reply: string;
       recommendedLook?: { title: string; itemIds: string[] };
@@ -315,15 +313,4 @@ export const api = {
     },
   },
 };
-
-const GEMINI_KEY_STORAGE = "fitynx_gemini_api_key";
-export function getSavedGeminiKey(): string | null {
-  try { return localStorage.getItem(GEMINI_KEY_STORAGE); } catch { return null; }
-}
-export function saveGeminiKey(key: string | null): void {
-  try {
-    if (!key) localStorage.removeItem(GEMINI_KEY_STORAGE);
-    else localStorage.setItem(GEMINI_KEY_STORAGE, key.trim());
-  } catch { /* ignore */ }
-}
 

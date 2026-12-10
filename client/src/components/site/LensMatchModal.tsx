@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Modal } from "./Modal";
 import { Button } from "@/components/ui/button";
-import { api, getSavedGeminiKey } from "@/lib/api";
+import { api } from "@/lib/api";
 import { createFastThumbnail, readFile } from "@/lib/imaging";
 import {
   Check,
@@ -58,9 +58,8 @@ export function LensMatchModal({
   const performImageSearch = async (imgSource: string) => {
     setLoading(true);
     try {
-      const apiKey = getSavedGeminiKey() || undefined;
       const fastThumb = await createFastThumbnail(imgSource, 512, 0.8);
-      const res = await api.lens.searchByImage(fastThumb, apiKey);
+      const res = await api.lens.searchByImage(fastThumb);
 
       if (res.visualTitle) setVisualTitle(res.visualTitle);
       if (res.query) setQuery(res.query);
