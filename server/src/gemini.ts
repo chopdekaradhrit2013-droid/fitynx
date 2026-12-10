@@ -4,6 +4,8 @@ const GEMINI_FALLBACK_MODELS = [
   "gemini-3-flash-preview",
   "gemini-3.8-flash",
   "gemini-flash-latest",
+  "gemini-3.1-flash-lite-preview",
+  "gemini-3-flash-preview",
 ] as const;
 
 export interface GeminiCallOptions {
@@ -17,12 +19,15 @@ export interface GeminiCallSuccess {
   ok: true;
   text: string;
   model: string;
+  status?: number;
+  error?: string;
 }
 
 export interface GeminiCallFailure {
   ok: false;
   status: number;
   error: string;
+  text?: string;
 }
 
 export type GeminiCallResult = GeminiCallSuccess | GeminiCallFailure;

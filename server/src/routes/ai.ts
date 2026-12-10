@@ -86,7 +86,7 @@ Return ONLY valid JSON matching this exact structure:
 
     if (!result.ok) {
       console.error("Gemini API error:", result.error);
-      res.status(result.status).json({ error: `Gemini API call failed: ${result.error}` });
+      res.status(result.status ?? 502).json({ error: `Gemini API call failed: ${result.error}` });
       return;
     }
 
@@ -285,7 +285,7 @@ Return ONLY valid JSON matching this exact structure:
     });
 
     if (!result.ok) {
-      res.status(result.status).json({ error: `Gemini stylist failed: ${result.error}` });
+      res.status(result.status ?? 502).json({ error: `Gemini stylist failed: ${result.error}` });
       return;
     }
 
@@ -379,7 +379,7 @@ GUIDELINES:
     });
 
     if (!result.ok) {
-      res.status(result.status).json({ error: `Gemini stylist chat failed: ${result.error}` });
+      res.status(result.status ?? 502).json({ error: `Gemini stylist chat failed: ${result.error}` });
       return;
     }
 

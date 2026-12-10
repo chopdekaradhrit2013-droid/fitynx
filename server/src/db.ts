@@ -1,12 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { DatabaseSchema, LookRecord, PlanRecord, SafeUser, UserRecord, WardrobeItemRecord } from "./types.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+function resolveDataDir(): string {
+  if (process.env.VERCEL) return "/tmp/fitynx-data";
+  const cwd = process.cwd();
+  // Support running from repo root or from server/ workspace directory
+  if (fs.existsSync(path.join(cwd, "server/src"))) {
+    return path.join(cwd, "server/data");
+  }
+  return path.join(cwd, "data");
+}
 
-const DATA_DIR = process.env.VERCEL ? "/tmp/fitynx-data" : path.resolve(__dirname, "../data");
+const DATA_DIR = resolveDataDir();
 const DB_FILE = path.join(DATA_DIR, "database.json");
 
 function ensureDirectoryExists(dir: string) {
