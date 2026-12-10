@@ -6,7 +6,7 @@ import type { DatabaseSchema, LookRecord, PlanRecord, SafeUser, UserRecord, Ward
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DATA_DIR = path.resolve(__dirname, "../data");
+const DATA_DIR = process.env.VERCEL ? "/tmp/fitynx-data" : path.resolve(__dirname, "../data");
 const DB_FILE = path.join(DATA_DIR, "database.json");
 
 function ensureDirectoryExists(dir: string) {
@@ -28,7 +28,11 @@ class Database {
   private data: DatabaseSchema;
 
   constructor() {
-    ensureDirectoryExists(DATA_DIR);
+    try {
+      ensureDirectoryExists(DATA_DIR);
+    } catch (err) {
+      console.warn("Could not initialize data directory, using in-memory store:", err);
+    }
     if (fs.existsSync(DB_FILE)) {
       try {
         const raw = fs.readFileSync(DB_FILE, "utf-8");
