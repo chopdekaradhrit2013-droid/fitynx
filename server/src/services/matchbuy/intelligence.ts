@@ -438,9 +438,15 @@ function deterministicCompatibilityScore(
   }
   score += Math.min(12, tokenHits * 3);
 
-  // Brand preference boost
-  if (prefs.preferredBrands?.some(b => product.brand.toLowerCase().includes(b.toLowerCase()) || product.retailer.toLowerCase().includes(b.toLowerCase()))) {
-    score += 5;
+  // Brand preference boost (prioritize explicit user-selected brands/retailers)
+  const matchesPreferredBrand = prefs.preferredBrands?.some(
+    b =>
+      product.brand.toLowerCase().includes(b.toLowerCase()) ||
+      product.retailer.toLowerCase().includes(b.toLowerCase()) ||
+      titleLower.includes(b.toLowerCase())
+  );
+  if (matchesPreferredBrand) {
+    score += 12;
   }
 
   // Stock & regional delivery signal
@@ -448,7 +454,7 @@ function deterministicCompatibilityScore(
   if (deliveryStatus === "delivery_unavailable") score -= 12;
   if (deliveryStatus === "delivery_available") score += 2;
 
-  const clamped = Math.max(35, Math.min(97, score));
+  const clamped = Math.max(35, Math.min(99, score));
   const detailHint = matchedTerms.slice(0, 3).join(", ");
   const reason = matchesCategory
     ? `Aligns with your target ${rec.categoryLabel.toLowerCase()} recommendation${detailHint ? ` (${detailHint})` : ""} within your budget.`
@@ -588,8 +594,20 @@ Return ONLY JSON:
     };
   });
 
-  // Sort by compatibility score, breaking ties by in_stock & delivery_available
+  // Sort by compatibility score, preferring explicit brand requests, then stock status
+  const brandTerms = (prefs.preferredBrands || []).map(b => b.toLowerCase()).filter(Boolean);
+  const matchesBrand = (p: MatchBuyProductResult) =>
+    brandTerms.some(
+      b =>
+        p.brand.toLowerCase().includes(b) ||
+        p.retailer.toLowerCase().includes(b) ||
+        p.title.toLowerCase().includes(b)
+    );
+
   finalResults.sort((a, b) => {
+    const ba = matchesBrand(a) ? 1 : 0;
+    const bb = matchesBrand(b) ? 1 : 0;
+    if (bb !== ba) return bb - ba;
     if (b.compatibilityScore !== a.compatibilityScore) return b.compatibilityScore - a.compatibilityScore;
     const stockScore = (s: MatchBuyProductResult["stockStatus"]) => (s === "in_stock" ? 2 : s === "unverified" ? 1 : 0);
     return stockScore(b.stockStatus) - stockScore(a.stockStatus);

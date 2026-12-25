@@ -534,7 +534,7 @@ const serperProvider: ProductCatalogProvider = {
             gl,
             hl: "en",
             location: locationMap[gl] || undefined,
-            num: 12,
+            num: 30,
           }),
           signal: AbortSignal.timeout(7000),
         });
