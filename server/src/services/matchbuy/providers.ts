@@ -510,6 +510,15 @@ const serperProvider: ProductCatalogProvider = {
     if (!apiKey) return [];
 
     const gl = prefs.country === "UK" ? "gb" : prefs.country.toLowerCase();
+    const locationMap: Record<string, string> = {
+      in: "India",
+      us: "United States",
+      gb: "United Kingdom",
+      ae: "United Arab Emirates",
+      sg: "Singapore",
+      ca: "Canada",
+      au: "Australia",
+    };
     const out: RawCatalogProduct[] = [];
 
     for (const q of queries.slice(0, 2)) {
@@ -520,7 +529,13 @@ const serperProvider: ProductCatalogProvider = {
             "X-API-KEY": apiKey,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ q, gl, num: 10 }),
+          body: JSON.stringify({
+            q,
+            gl,
+            hl: "en",
+            location: locationMap[gl] || undefined,
+            num: 12,
+          }),
           signal: AbortSignal.timeout(7000),
         });
         if (!res.ok) continue;
@@ -532,12 +547,27 @@ const serperProvider: ProductCatalogProvider = {
             price?: string;
             imageUrl?: string;
             delivery?: string;
+            rating?: number;
+            ratingCount?: number;
           }>;
         };
         for (const r of data.shopping || []) {
           const price = parsePriceNumber(r.price);
           if (!r.title || !r.link || !r.imageUrl || !price || price <= 0) continue;
-          const currency = r.price?.includes("₹") ? "INR" : r.price?.includes("£") ? "GBP" : prefs.country === "IN" ? "INR" : "USD";
+          const rawPrice = r.price || "";
+          const currency = rawPrice.includes("₹")
+            ? "INR"
+            : rawPrice.includes("£")
+              ? "GBP"
+              : rawPrice.includes("€")
+                ? "EUR"
+                : rawPrice.includes("AED")
+                  ? "AED"
+                  : prefs.country === "IN"
+                    ? "INR"
+                    : prefs.country === "GB" || prefs.country === "UK"
+                      ? "GBP"
+                      : "USD";
           out.push({
             id: `serper_${r.link}`,
             title: r.title,
@@ -598,8 +628,11 @@ export async function discoverCatalogProducts(
     tasks.push(serpApiProvider.search(brandQueries, prefs));
   }
   if (serperProvider.isConfigured()) {
+    const serperQueries = brandTerms.length > 0
+      ? cleanQueries.slice(0, 1).map(q => `${brandTerms[0]} ${q}`).concat(cleanQueries.slice(0, 1))
+      : cleanQueries;
     providersQueried.push(serperProvider.name);
-    tasks.push(serperProvider.search(cleanQueries, prefs));
+    tasks.push(serperProvider.search(serperQueries, prefs));
   }
 
   // 2. Multi-brand Indian catalog (when shopping in India or fallback discovery)
