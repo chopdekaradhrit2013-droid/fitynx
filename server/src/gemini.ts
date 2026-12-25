@@ -13,6 +13,7 @@ export interface GeminiCallOptions {
   generationConfig?: Record<string, unknown>;
   customKey?: string;
   timeoutMs?: number;
+  maxAttempts?: number;
 }
 
 export interface GeminiCallSuccess {
@@ -70,6 +71,7 @@ export async function callGemini({
   generationConfig,
   customKey,
   timeoutMs = 15000,
+  maxAttempts = 6,
 }: GeminiCallOptions): Promise<GeminiCallResult> {
   const keys = getGeminiKeys(customKey);
   if (keys.length === 0) {
@@ -83,7 +85,6 @@ export async function callGemini({
   let lastStatus = 502;
   let lastError = "Gemini request failed";
   let attempts = 0;
-  const maxAttempts = 6;
 
   for (const model of GEMINI_FALLBACK_MODELS) {
     for (const apiKey of keys) {

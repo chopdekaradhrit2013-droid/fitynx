@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import type { Look } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
+  ArrowRight,
   CloudSun,
   Dices,
   Layers,
@@ -15,11 +16,13 @@ import {
   Palette,
   Scale,
   Shirt,
+  ShoppingBag,
   Sparkles,
   WandSparkles,
 } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
+import { MatchBuyPanel } from "@/components/matchbuy/MatchBuyPanel";
 import { OutfitCanvasBuilder } from "@/components/tools/OutfitCanvasBuilder";
 import { CapsulePackingAssistant } from "@/components/tools/CapsulePackingAssistant";
 import { WeatherDecider } from "@/components/tools/WeatherDecider";
@@ -27,12 +30,13 @@ import { ColorHarmonyMatcher } from "@/components/tools/ColorHarmonyMatcher";
 import { OutfitRoulette } from "@/components/tools/OutfitRoulette";
 import { OutfitFaceOff } from "@/components/tools/OutfitFaceOff";
 
-type StylistTab = "canvas" | "packing" | "brief" | "weather" | "harmony" | "roulette" | "faceoff";
+type StylistTab = "canvas" | "packing" | "brief" | "matchbuy" | "weather" | "harmony" | "roulette" | "faceoff";
 
 const TOOLS = [
   { id: "canvas" as StylistTab, label: "Outfit Canvas", icon: Layers, desc: "Visual collage & moodboard" },
   { id: "packing" as StylistTab, label: "Capsule Packing", icon: Luggage, desc: "Travel & vacation wardrobe" },
   { id: "brief" as StylistTab, label: "Stylist Studio", icon: Sparkles, desc: "Custom brief & Gemini AI" },
+  { id: "matchbuy" as StylistTab, label: "MatchBuy", icon: ShoppingBag, desc: "Find missing pieces" },
   { id: "weather" as StylistTab, label: "Weather Decider", icon: CloudSun, desc: "Live climate & layering" },
   { id: "harmony" as StylistTab, label: "Color Harmony", icon: Palette, desc: "Anchor piece matching" },
   { id: "roulette" as StylistTab, label: "Outfit Roulette", icon: Dices, desc: "10-second fast decision" },
@@ -44,6 +48,7 @@ export default function StylistPage() {
   const storedLooks = useStore(s => s.looks);
   const [activeTab, setActiveTab] = React.useState<StylistTab>("canvas");
   const [canvasInitialItemIds, setCanvasInitialItemIds] = React.useState<string[] | undefined>();
+  const [matchBuyItemIds, setMatchBuyItemIds] = React.useState<string[] | undefined>();
 
   React.useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -294,6 +299,20 @@ export default function StylistPage() {
                     {message ??
                       "FITYNX will look across your pieces and explain why each combination works."}
                   </p>
+                  {message && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMatchBuyItemIds(items.slice(0, 2).map(i => i.id));
+                        setActiveTab("matchbuy");
+                      }}
+                      className="mt-6 inline-flex items-center gap-2 rounded-xl border border-primary-foreground/25 bg-primary-foreground/10 px-4 py-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary-foreground/20"
+                    >
+                      <ShoppingBag className="size-3.5 text-[#F26A4B]" />
+                      <span>Don’t have the perfect match? Let MatchBuy find it!</span>
+                      <ArrowRight className="size-3.5" />
+                    </button>
+                  )}
                 </div>
                 <div className="border-t border-primary-foreground/20 pt-5 text-[10px] uppercase tracking-[0.16em] text-primary-foreground/60">
                   Up to 3 complete looks · {items.length} pieces available
@@ -327,6 +346,34 @@ export default function StylistPage() {
                     }
                   />
                 ))}
+                {/* MatchBuy Outfit Completion Banner */}
+                <div className="flex flex-col gap-3 rounded-2xl border border-[#F26A4B]/35 bg-[#F26A4B]/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#F26A4B] text-white">
+                      <ShoppingBag className="size-4" />
+                    </span>
+                    <div>
+                      <p className="text-xs font-semibold text-foreground">
+                        Don’t have the perfect match? Let MatchBuy find it!
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        Let AI spot the missing garment, shoes, jacket, bag, or accessory to elevate this look.
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      const anchorIds = current[0]?.items.map(i => i.itemId).slice(0, 2);
+                      setMatchBuyItemIds(anchorIds?.length ? anchorIds : undefined);
+                      setActiveTab("matchbuy");
+                    }}
+                    className="shrink-0 text-xs"
+                  >
+                    Open MatchBuy <ArrowRight className="size-3.5" />
+                  </Button>
+                </div>
                 {message && <p className="text-xs leading-5 text-muted-foreground">{message}</p>}
                 <Button variant="outline" onClick={() => run()} disabled={busy}>
                   {busy ? <Loader2 className="size-4 animate-spin" /> : <WandSparkles className="size-4" />} Shuffle
@@ -336,6 +383,16 @@ export default function StylistPage() {
             )}
           </div>
         </div>
+      )}
+
+      {/* Tab: MatchBuy Outfit Completion & Shopping */}
+      {activeTab === "matchbuy" && (
+        <MatchBuyPanel
+          initialItemIds={matchBuyItemIds}
+          initialOccasion={brief.occasion}
+          initialVibe={brief.vibe}
+          initialWeather={brief.weather}
+        />
       )}
 
       {/* Tab 2: Live Weather Decider */}

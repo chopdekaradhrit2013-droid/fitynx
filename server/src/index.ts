@@ -9,6 +9,7 @@ import plansRoutes from "./routes/plans.js";
 import lensRoutes from "./routes/lens.js";
 import aiRoutes from "./routes/ai.js";
 import weatherRoutes from "./routes/weather.js";
+import matchbuyRoutes from "./routes/matchbuy.js";
 
 dotenv.config({ path: path.resolve(process.cwd(), "server/.env") });
 dotenv.config({ path: path.resolve(process.cwd(), ".env") });
@@ -37,6 +38,7 @@ app.use("/api/plans", plansRoutes);
 app.use("/api/lens", lensRoutes);
 app.use("/api/ai", aiRoutes);
 app.use("/api/weather", weatherRoutes);
+app.use("/api/matchbuy", matchbuyRoutes);
 
 // Health check
 app.get("/api/health", (_req, res) => {

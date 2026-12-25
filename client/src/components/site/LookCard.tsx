@@ -1,13 +1,19 @@
 import { actions, useStore } from "@/lib/store";
-import type { Look } from "@/lib/types";
+import { GARMENT_TYPES, type Look } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { Heart } from "lucide-react";
+import { Heart, ShoppingBag } from "lucide-react";
+import { Link } from "wouter";
 import { Thumb } from "./studio-ui";
 
 export function LookCard({ look, footer }: { look: Look; footer?: React.ReactNode }) {
   const items = useStore(s => s.items);
   const pieces = look.items.map(li => ({ ...li, item: items.find(i => i.id === li.itemId) }));
   const missing = pieces.filter(p => !p.item).length;
+  const activePieces = pieces.filter(p => !!p.item).map(p => p.item!);
+  const hasShoes = activePieces.some(i => GARMENT_TYPES[i.type].group === "shoes");
+  const hasAccessory = activePieces.some(i => GARMENT_TYPES[i.type].group === "accessory");
+  const canEnhance = look.score < 8.5 || !hasShoes || !hasAccessory || activePieces.length < 3;
+  const matchBuyHref = `/app/matchbuy?items=${encodeURIComponent(activePieces.slice(0, 2).map(i => i.id).join(","))}&occasion=${encodeURIComponent(look.occasion)}`;
   return (
     <article className="rounded-2xl border border-border bg-card p-5 md:p-6 transition-all duration-200 hover:shadow-sm">
       <div className="flex items-start justify-between gap-4">
@@ -45,7 +51,17 @@ export function LookCard({ look, footer }: { look: Look; footer?: React.ReactNod
       </dl>
       <div className="mt-5 flex flex-col justify-between gap-2 border-t border-border pt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground sm:flex-row sm:items-center">
         <span><b className="text-foreground">{look.score.toFixed(1)}</b> / 10 · {look.scoreNote}</span>
-        {footer}
+        <div className="flex flex-wrap items-center gap-4">
+          {canEnhance && activePieces.length > 0 && (
+            <Link
+              href={matchBuyHref}
+              className="inline-flex items-center gap-1.5 font-sans text-[11px] font-medium normal-case tracking-normal text-[#F26A4B] hover:underline"
+            >
+              <ShoppingBag className="size-3" /> Don’t have the perfect match? Let MatchBuy find it!
+            </Link>
+          )}
+          {footer}
+        </div>
       </div>
     </article>
   );

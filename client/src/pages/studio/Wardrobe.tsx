@@ -10,9 +10,10 @@ import { analyzeFile, createFastThumbnail, defaultName, readFile, type Analysis 
 import { api } from "@/lib/api";
 import { GARMENT_TYPES, GROUP_LABELS, type GarmentType, type Group, type WardrobeItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { Camera, Check, GalleryHorizontal, Globe, Layers, LayoutGrid, Loader2, Plus, Search, Shirt, Sparkles, Trash2, Upload, User, WandSparkles } from "lucide-react";
+import { Camera, Check, GalleryHorizontal, Globe, Layers, LayoutGrid, Loader2, Plus, Search, Shirt, ShoppingBag, Sparkles, Trash2, Upload, User, WandSparkles } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
+import { useLocation } from "wouter";
 
 const GROUPS = Object.keys(GROUP_LABELS) as Group[];
 const RAIL_KIND: Partial<Record<GarmentType, GarmentKind>> = { tee: "tee", shirt: "shirt", knit: "knit", hoodie: "hoodie", jacket: "jacket", leather_jacket: "jacket", coat: "coat", blazer: "jacket" };
@@ -501,6 +502,7 @@ function AddModal({ open, onClose }: { open: boolean; onClose: () => void }) {
 }
 
 function EditModal({ item, onClose }: { item: WardrobeItem | null; onClose: () => void }) {
+  const [, setLocation] = useLocation();
   const [name, setName] = React.useState("");
   const [type, setType] = React.useState<GarmentType>("tee");
   const [color, setColor] = React.useState("#000000");
@@ -574,6 +576,19 @@ function EditModal({ item, onClose }: { item: WardrobeItem | null; onClose: () =
               >
                 {analyzing ? <Loader2 className="size-3 animate-spin" /> : <Sparkles className="size-3 text-[#F26A4B]" />}
                 Gemini Tag
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  onClose();
+                  setLocation(`/app/matchbuy?itemId=${encodeURIComponent(item.id)}`);
+                }}
+                className="w-full text-[11px] h-auto py-1.5 px-2 leading-tight whitespace-normal text-left gap-1.5 border-[#F26A4B]/40 hover:bg-[#F26A4B]/10"
+              >
+                <ShoppingBag className="size-3 shrink-0 text-[#F26A4B]" />
+                <span>MatchBuy: Find missing piece</span>
               </Button>
             </div>
           </div>

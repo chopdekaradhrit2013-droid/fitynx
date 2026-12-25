@@ -10,6 +10,7 @@ import {
   Loader2,
   Send,
   Shirt,
+  ShoppingBag,
   Sparkles,
   User,
   X,
@@ -211,18 +212,33 @@ export function AiStylistDrawer({ open, onClose }: AiStylistDrawerProps) {
                         );
                       })}
                     </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => {
-                        onClose();
-                        const ids = m.recommendedLook!.itemIds.join(",");
-                        setLocation(`/app/stylist?items=${encodeURIComponent(ids)}`);
-                      }}
-                      className="w-full text-xs h-7 gap-1.5"
-                    >
-                      <Layers className="size-3" /> Assemble on Canvas →
-                    </Button>
+                    <div className="flex flex-col gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          onClose();
+                          const ids = m.recommendedLook!.itemIds.join(",");
+                          setLocation(`/app/stylist?items=${encodeURIComponent(ids)}`);
+                        }}
+                        className="w-full text-xs h-7 gap-1.5"
+                      >
+                        <Layers className="size-3" /> Assemble on Canvas →
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          onClose();
+                          const ids = m.recommendedLook!.itemIds.slice(0, 2).join(",");
+                          setLocation(`/app/matchbuy?items=${encodeURIComponent(ids)}`);
+                        }}
+                        className="w-full text-[11px] h-7 gap-1.5 border-[#F26A4B]/40 hover:bg-[#F26A4B]/10"
+                      >
+                        <ShoppingBag className="size-3 text-[#F26A4B]" /> Don’t have the perfect match? Let MatchBuy find it!
+                      </Button>
+                    </div>
                   </div>
                 )}
               </div>

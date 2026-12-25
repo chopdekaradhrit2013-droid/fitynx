@@ -55,6 +55,68 @@ export interface WeatherData {
   tips: string[];
 }
 
+export type MatchBuyCategory =
+  | "auto"
+  | "tops"
+  | "bottoms"
+  | "jeans_trousers"
+  | "shoes"
+  | "jackets_outerwear"
+  | "bags"
+  | "jewellery"
+  | "watches"
+  | "belts"
+  | "accessories";
+
+export interface MatchBuyRecommendation {
+  detectedGap: boolean;
+  gapReason: string;
+  summary: string;
+  category: Exclude<MatchBuyCategory, "auto">;
+  categoryLabel: string;
+  recommendedColor: string;
+  recommendedColorHex: string;
+  fit: string;
+  fabric: string;
+  designDetails: string[];
+  whyComplements: string;
+  stylingSuggestions: string[];
+  searchQueries: string[];
+  avoidDuplicatesNote: string;
+  suggestedBudgetInr?: { min?: number; max: number };
+}
+
+export interface MatchBuyProduct {
+  id: string;
+  title: string;
+  brand: string;
+  retailer: string;
+  currentPrice: number;
+  originalPrice?: number;
+  currency: string;
+  priceInr: number;
+  discountPercent?: number;
+  image: string;
+  productUrl: string;
+  stockStatus: "in_stock" | "out_of_stock" | "unverified";
+  stockLabel: string;
+  deliveryStatus: "delivery_available" | "delivery_unavailable" | "unverified";
+  deliveryLabel: string;
+  compatibilityScore: number;
+  aiReason: string;
+  sourceProvider: string;
+}
+
+export interface MatchBuyRegionInfo {
+  country: string;
+  countryName: string;
+  postalCode?: string;
+  postalValid: boolean | null;
+  postalServiceable: boolean | null;
+  regionLabel: string | null;
+  note: string;
+}
+
 export interface ApiUser {
   id: string;
   name: string;
@@ -310,6 +372,55 @@ export const api = {
       if (params?.city) q.set("city", params.city);
       const query = q.toString() ? `?${q.toString()}` : "";
       return request<WeatherData>(`/api/weather/current${query}`);
+    },
+  },
+
+  matchbuy: {
+    async status(): Promise<{
+      geminiActive: boolean;
+      providers: { serpapiConfigured: boolean; serperConfigured: boolean; builtInRetailers: string[] };
+    }> {
+      return request("/api/matchbuy/status");
+    },
+
+    async recommend(params: {
+      anchorItems: Array<{ id: string; name: string; type: string; colorName: string; colorHex: string; notes?: string; image?: string }>;
+      wardrobeItems: Array<{ id: string; name: string; type: string; colorName: string; colorHex: string; notes?: string }>;
+      occasion?: string;
+      vibe?: string;
+      weather?: string;
+      preferredCategory?: MatchBuyCategory;
+      stylePreference?: string;
+    }): Promise<{ recommendation: MatchBuyRecommendation; usedAi: boolean }> {
+      return request("/api/matchbuy/recommend", {
+        method: "POST",
+        body: JSON.stringify(params),
+      });
+    },
+
+    async findProducts(params: {
+      recommendation: MatchBuyRecommendation;
+      anchorItems: Array<{ id: string; name: string; type: string; colorName: string; colorHex: string }>;
+      preferences: {
+        maxBudgetInr: number;
+        minBudgetInr?: number;
+        country: string;
+        postalCode?: string;
+        category: MatchBuyCategory;
+        preferredBrands?: string[];
+      };
+    }): Promise<{
+      results: MatchBuyProduct[];
+      totalDiscovered: number;
+      filteredOutByBudgetCount: number;
+      providersQueried: string[];
+      region: MatchBuyRegionInfo;
+      usedAiRanking: boolean;
+    }> {
+      return request("/api/matchbuy/find-products", {
+        method: "POST",
+        body: JSON.stringify(params),
+      });
     },
   },
 };
