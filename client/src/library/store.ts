@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from "react";
 import { api, getAuthToken } from "./api";
-import type { Look, PlanEntry, WardrobeItem } from "./types";
+import type { FitScoreAnalysis, FitScoreHistoryEntry, Look, PlanEntry, WardrobeItem } from "./types";
 
 interface State {
   items: WardrobeItem[];
   looks: Look[];
   plan: PlanEntry[];
+  fitscores: FitScoreHistoryEntry[];
   ready: boolean;
   persistError: boolean;
   userId: string | null;
@@ -13,10 +14,10 @@ interface State {
 
 const DB_NAME = "fitynx";
 const STORE = "kv";
-const KEYS = ["items", "looks", "plan"] as const;
+const KEYS = ["items", "looks", "plan", "fitscores"] as const;
 
 let currentUserId: string | null = null;
-let state: State = { items: [], looks: [], plan: [], ready: false, persistError: false, userId: null };
+let state: State = { items: [], looks: [], plan: [], fitscores: [], ready: false, persistError: false, userId: null };
 const listeners = new Set<() => void>();
 
 function emit() { listeners.forEach(l => l()); }
@@ -75,17 +76,17 @@ export async function initStore(userId: string | null = null) {
   set({ ready: false, userId });
 
   if (!userId) {
-    set({ items: [], looks: [], plan: [], ready: true });
+    set({ items: [], looks: [], plan: [], fitscores: [], ready: true });
     return;
   }
 
   // 1. Try loading cached data from IndexedDB for instantaneous UI response
   try {
-    const [cachedItems, cachedLooks, cachedPlan] = await Promise.all(
+    const [cachedItems, cachedLooks, cachedPlan, cachedFitScores] = await Promise.all(
       KEYS.map(k => dbGet<unknown[]>(getStorageKey(k)))
     );
 
-    if (cachedItems !== undefined) {
+    if (cachedItems !== undefined || cachedFitScores !== undefined) {
       const cleanItems = ((cachedItems as WardrobeItem[]) ?? []).filter(
         i => !i.sample && !i.id.startsWith("sample-")
       );
@@ -93,6 +94,7 @@ export async function initStore(userId: string | null = null) {
         items: cleanItems,
         looks: (cachedLooks as Look[]) ?? [],
         plan: (cachedPlan as PlanEntry[]) ?? [],
+        fitscores: (cachedFitScores as FitScoreHistoryEntry[]) ?? [],
         ready: true,
       });
     }
@@ -104,20 +106,23 @@ export async function initStore(userId: string | null = null) {
   const token = getAuthToken();
   if (token) {
     try {
-      const [wardrobeRes, looksRes, plansRes] = await Promise.all([
+      const [wardrobeRes, looksRes, plansRes, fitscoreRes] = await Promise.all([
         api.wardrobe.list(),
         api.looks.list(),
         api.plans.list(),
+        api.fitscore.history().catch(() => ({ history: [] as FitScoreHistoryEntry[] })),
       ]);
 
       const serverItems = (wardrobeRes.items || []).filter(i => !i.sample && !i.id.startsWith("sample-"));
       const serverLooks = looksRes.looks || [];
       const serverPlans = plansRes.plans || [];
+      const serverFitScores = fitscoreRes.history || [];
 
       set({
         items: serverItems,
         looks: serverLooks,
         plan: serverPlans,
+        fitscores: serverFitScores.length > 0 ? serverFitScores : state.fitscores,
         ready: true,
       });
 
@@ -283,8 +288,47 @@ export const actions = {
     }
   },
 
+  async addFitScore(entry: FitScoreHistoryEntry) {
+    const updated = [entry, ...state.fitscores.filter(f => f.id !== entry.id)].slice(0, 25);
+    set({ fitscores: updated });
+    persistLocal("fitscores");
+  },
+
+  async updateFitScoreAnalysis(id: string, analysis: FitScoreAnalysis) {
+    const updated = state.fitscores.map(f => (f.id === id ? { ...f, analysis } : f));
+    set({ fitscores: updated });
+    persistLocal("fitscores");
+  },
+
+  async deleteFitScore(id: string) {
+    const updated = state.fitscores.filter(f => f.id !== id);
+    set({ fitscores: updated });
+    persistLocal("fitscores");
+
+    if (getAuthToken()) {
+      try {
+        await api.fitscore.deleteHistory(id);
+      } catch (err) {
+        console.error("Backend error deleting FitScore analysis:", err);
+      }
+    }
+  },
+
+  async clearFitScores() {
+    set({ fitscores: [] });
+    persistLocal("fitscores");
+
+    if (getAuthToken()) {
+      try {
+        await api.fitscore.clearHistory();
+      } catch (err) {
+        console.error("Backend error clearing FitScore history:", err);
+      }
+    }
+  },
+
   async wipe() {
-    set({ items: [], looks: [], plan: [] });
+    set({ items: [], looks: [], plan: [], fitscores: [] });
     KEYS.forEach(persistLocal);
     await writeQueue;
 

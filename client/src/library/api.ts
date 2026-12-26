@@ -1,4 +1,14 @@
-import type { Look, PlanEntry, WardrobeItem } from "./types";
+import type {
+  FitBattleResult,
+  FitScoreAnalysis,
+  FitScoreHistoryEntry,
+  FitScoreMissingPiece,
+  FitScoreUpgradeItem,
+  FitScoreWardrobeMatch,
+  Look,
+  PlanEntry,
+  WardrobeItem,
+} from "./types";
 
 const TOKEN_KEY = "fitynx_auth_jwt_token";
 
@@ -429,6 +439,102 @@ export const api = {
       return request("/api/matchbuy/find-products", {
         method: "POST",
         body: JSON.stringify(params),
+      });
+    },
+  },
+
+  fitscore: {
+    async analyze(params: {
+      image: string;
+      imageThumb?: string;
+      occasion?: string;
+      stylePreference?: string;
+      wardrobeItems: Array<{ id: string; name: string; type: string; colorName: string; colorHex: string; notes?: string }>;
+      saveToHistory?: boolean;
+    }): Promise<{ analysis: FitScoreAnalysis; record?: FitScoreHistoryEntry }> {
+      return request("/api/fitscore/analyze", {
+        method: "POST",
+        body: JSON.stringify(params),
+      });
+    },
+
+    async regenerateUpgrades(params: {
+      image?: string;
+      detectedPieces: string[];
+      weaknesses: string[];
+      previousUpgrades: string[];
+      occasion: string;
+      stylePreference: string;
+      wardrobeItems: Array<{ id: string; name: string; type: string; colorName: string; colorHex: string; notes?: string }>;
+      historyId?: string;
+    }): Promise<{ upgrades: FitScoreUpgradeItem[]; wardrobeMatches: FitScoreWardrobeMatch[] }> {
+      return request("/api/fitscore/regenerate-upgrades", {
+        method: "POST",
+        body: JSON.stringify(params),
+      });
+    },
+
+    async shopMissing(params: {
+      missingPiece: FitScoreMissingPiece;
+      detectedPieces?: string[];
+      preferences?: {
+        maxBudgetInr?: number;
+        minBudgetInr?: number;
+        country?: string;
+        postalCode?: string;
+        preferredBrands?: string[];
+      };
+    }): Promise<{
+      results: MatchBuyProduct[];
+      totalDiscovered: number;
+      filteredOutByBudgetCount: number;
+      providersQueried: string[];
+      region: MatchBuyRegionInfo;
+      usedAiRanking: boolean;
+    }> {
+      return request("/api/fitscore/shop-missing", {
+        method: "POST",
+        body: JSON.stringify(params),
+      });
+    },
+
+    async battle(params: {
+      images: Array<{ label?: string; image: string }>;
+      occasion?: string;
+      stylePreference?: string;
+    }): Promise<{ battle: FitBattleResult }> {
+      return request("/api/fitscore/battle", {
+        method: "POST",
+        body: JSON.stringify(params),
+      });
+    },
+
+    async followUp(params: {
+      action: "why_score" | "another_alternative" | "use_wardrobe" | "improve_further" | "try_combo" | "custom";
+      question?: string;
+      analysis: FitScoreAnalysis;
+      selectedWardrobeItemId?: string;
+      wardrobeItems: Array<{ id: string; name: string; type: string; colorName: string; colorHex: string; notes?: string }>;
+    }): Promise<{ reply: string; suggestedWardrobeItemIds: string[] }> {
+      return request("/api/fitscore/follow-up", {
+        method: "POST",
+        body: JSON.stringify(params),
+      });
+    },
+
+    async history(): Promise<{ history: FitScoreHistoryEntry[] }> {
+      return request("/api/fitscore/history");
+    },
+
+    async deleteHistory(id: string): Promise<{ success: boolean }> {
+      return request(`/api/fitscore/history/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+    },
+
+    async clearHistory(): Promise<{ success: boolean }> {
+      return request("/api/fitscore/history", {
+        method: "DELETE",
       });
     },
   },

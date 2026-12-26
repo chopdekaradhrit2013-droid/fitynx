@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { DatabaseSchema, LookRecord, PlanRecord, SafeUser, UserRecord, WardrobeItemRecord } from "./types.js";
+import type { DatabaseSchema, FitScoreAnalysis, FitScoreHistoryRecord, LookRecord, PlanRecord, SafeUser, UserRecord, WardrobeItemRecord } from "./types.js";
 
 function resolveDataDir(): string {
   if (process.env.VERCEL) return "/tmp/fitynx-data";
@@ -27,6 +27,7 @@ function getInitialDatabase(): DatabaseSchema {
     wardrobe: [],
     looks: [],
     plans: [],
+    fitscores: [],
   };
 }
 
@@ -47,6 +48,7 @@ class Database {
         if (!this.data.wardrobe) this.data.wardrobe = [];
         if (!this.data.looks) this.data.looks = [];
         if (!this.data.plans) this.data.plans = [];
+        if (!this.data.fitscores) this.data.fitscores = [];
       } catch (err) {
         console.error("Error reading database, creating new database instance:", err);
         this.data = getInitialDatabase();
@@ -192,11 +194,64 @@ class Database {
     return changed;
   }
 
+  // --- FitScore Analyses ---
+  getFitScores(userId: string): FitScoreHistoryRecord[] {
+    return (this.data.fitscores || [])
+      .filter(f => f.userId === userId)
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  getFitScore(userId: string, id: string): FitScoreHistoryRecord | undefined {
+    return (this.data.fitscores || []).find(f => f.userId === userId && f.id === id);
+  }
+
+  addFitScore(record: FitScoreHistoryRecord): FitScoreHistoryRecord {
+    if (!this.data.fitscores) this.data.fitscores = [];
+    const others = this.data.fitscores.filter(f => f.userId !== record.userId);
+    const mine = this.data.fitscores
+      .filter(f => f.userId === record.userId && f.id !== record.id)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    const nextMine = [record, ...mine].slice(0, 25);
+    this.data.fitscores = [...others, ...nextMine];
+    this.save();
+    return record;
+  }
+
+  updateFitScore(userId: string, id: string, analysis: FitScoreAnalysis): FitScoreHistoryRecord | undefined {
+    if (!this.data.fitscores) return undefined;
+    const idx = this.data.fitscores.findIndex(f => f.userId === userId && f.id === id);
+    if (idx === -1) return undefined;
+    this.data.fitscores[idx] = {
+      ...this.data.fitscores[idx],
+      analysis,
+    };
+    this.save();
+    return this.data.fitscores[idx];
+  }
+
+  deleteFitScore(userId: string, id: string): boolean {
+    if (!this.data.fitscores) return false;
+    const initialLength = this.data.fitscores.length;
+    this.data.fitscores = this.data.fitscores.filter(f => !(f.userId === userId && f.id === id));
+    const changed = this.data.fitscores.length !== initialLength;
+    if (changed) this.save();
+    return changed;
+  }
+
+  clearFitScores(userId: string): void {
+    if (!this.data.fitscores) return;
+    this.data.fitscores = this.data.fitscores.filter(f => f.userId !== userId);
+    this.save();
+  }
+
   // --- Wipe Data for User ---
   wipeUserData(userId: string): void {
     this.data.wardrobe = this.data.wardrobe.filter(w => w.userId !== userId);
     this.data.looks = this.data.looks.filter(l => l.userId !== userId);
     this.data.plans = this.data.plans.filter(p => p.userId !== userId);
+    if (this.data.fitscores) {
+      this.data.fitscores = this.data.fitscores.filter(f => f.userId !== userId);
+    }
     this.save();
   }
 }
