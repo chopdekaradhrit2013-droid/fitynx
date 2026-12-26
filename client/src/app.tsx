@@ -10,6 +10,8 @@ import { ProtectedRoute } from "./components/auth/ProtectedRoute";
 import Home from "./pages/Home";
 import Studio from "./pages/studio/Studio";
 import AuthPage from "./pages/AuthPage";
+import PrivacyPolicy from "./pages/PrivacyPolicy";
+import TermsOfService from "./pages/TermsOfService";
 
 function ScrollToTop() {
   const [location] = useLocation();
@@ -29,6 +31,8 @@ export default function App() {
               <Route path="/" component={Home} />
               <Route path="/login">{() => <AuthPage initialMode="login" />}</Route>
               <Route path="/signup">{() => <AuthPage initialMode="signup" />}</Route>
+              <Route path="/privacy" component={PrivacyPolicy} />
+              <Route path="/terms" component={TermsOfService} />
               <Route path="/app">{() => <ProtectedRoute component={Studio} />}</Route>
               <Route path="/app/:section">{() => <ProtectedRoute component={Studio} />}</Route>
               <Route component={NotFound} />

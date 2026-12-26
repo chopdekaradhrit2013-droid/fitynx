@@ -377,6 +377,8 @@ export default function Home() {
           <nav className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted-foreground" aria-label="Footer">
             {NAV.map(n => <a key={n.href} href={n.href} className="hover:text-foreground">{n.label}</a>)}
             <Link href="/app" className="hover:text-foreground">Studio</Link>
+            <Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link>
+            <Link href="/terms" className="hover:text-foreground">Terms</Link>
             {!isAuthenticated ? (
               <>
                 <Link href="/login" className="hover:text-foreground">Sign In</Link>
