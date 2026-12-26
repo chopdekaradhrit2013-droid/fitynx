@@ -4,7 +4,8 @@ export interface UserRecord {
   email: string;
   passwordHash?: string;
   avatar?: string;
-  provider: "email";
+  googleId?: string;
+  provider: "email" | "google";
   createdAt: string;
   updatedAt: string;
 }

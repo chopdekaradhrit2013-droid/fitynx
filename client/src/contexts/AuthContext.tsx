@@ -18,6 +18,7 @@ interface AuthContextType {
   loading: boolean;
   signUp: (data: SignUpData) => Promise<User>;
   signIn: (data: SignInData) => Promise<User>;
+  signInWithGoogle: (payload: { credential?: string; accessToken?: string }) => Promise<{ user: User; isNewUser?: boolean }>;
   signInAsGuest: () => Promise<User>;
   signOut: () => Promise<void>;
   updateProfile: (updates: Partial<User>) => Promise<User>;
@@ -40,7 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             name: serverUser.name,
             email: serverUser.email,
             avatar: serverUser.avatar,
-            provider: "email",
+            provider: serverUser.provider || "email",
             createdAt: serverUser.createdAt,
           };
           setUser(mappedUser);
@@ -82,7 +83,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         name: res.user.name,
         email: res.user.email,
         avatar: res.user.avatar,
-        provider: "email",
+        provider: res.user.provider || "email",
         createdAt: res.user.createdAt,
       };
       setUser(newUser);
@@ -118,7 +119,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         name: res.user.name,
         email: res.user.email,
         avatar: res.user.avatar,
-        provider: "email",
+        provider: res.user.provider || "email",
         createdAt: res.user.createdAt,
       };
       setUser(sessionUser);
@@ -143,6 +144,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error("Sign in error:", err);
       throw err;
     }
+  };
+
+  const handleSignInWithGoogle = async (payload: {
+    credential?: string;
+    accessToken?: string;
+  }): Promise<{ user: User; isNewUser?: boolean }> => {
+    const res = await api.auth.google(payload);
+    const sessionUser: User = {
+      id: res.user.id,
+      name: res.user.name,
+      email: res.user.email,
+      avatar: res.user.avatar,
+      provider: "google",
+      createdAt: res.user.createdAt,
+    };
+    setUser(sessionUser);
+    setCurrentSession(sessionUser);
+    await initStore(sessionUser.id);
+    return { user: sessionUser, isNewUser: res.isNewUser };
   };
 
   const handleSignInAsGuest = async (): Promise<User> => {
@@ -212,6 +232,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         signUp: handleSignUp,
         signIn: handleSignIn,
+        signInWithGoogle: handleSignInWithGoogle,
         signInAsGuest: handleSignInAsGuest,
         signOut: handleSignOut,
         updateProfile: handleUpdateProfile,

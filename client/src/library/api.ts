@@ -122,7 +122,7 @@ export interface ApiUser {
   name: string;
   email: string;
   avatar?: string;
-  provider: "email";
+  provider: "email" | "google";
   createdAt: string;
   updatedAt: string;
 }
@@ -184,6 +184,23 @@ export const api = {
     async guest(): Promise<{ user: ApiUser; token: string }> {
       const res = await request<{ user: ApiUser; token: string }>("/api/auth/guest", {
         method: "POST",
+      });
+      setAuthToken(res.token);
+      return res;
+    },
+
+    async googleConfig(): Promise<{ enabled: boolean; clientId: string | null }> {
+      return request<{ enabled: boolean; clientId: string | null }>("/api/auth/google/config");
+    },
+
+    async google(payload: { credential?: string; accessToken?: string }): Promise<{
+      user: ApiUser;
+      token: string;
+      isNewUser?: boolean;
+    }> {
+      const res = await request<{ user: ApiUser; token: string; isNewUser?: boolean }>("/api/auth/google", {
+        method: "POST",
+        body: JSON.stringify(payload),
       });
       setAuthToken(res.token);
       return res;

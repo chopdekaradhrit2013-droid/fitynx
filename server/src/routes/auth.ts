@@ -150,6 +150,148 @@ router.post("/guest", async (_req, res): Promise<void> => {
   }
 });
 
+function getGoogleClientId(): string | null {
+  const raw = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID;
+  return raw && raw.trim() ? raw.trim() : null;
+}
+
+// Expose public Google OAuth Client ID status to frontend
+router.get("/google/config", (_req, res): void => {
+  const clientId = getGoogleClientId();
+  res.json({
+    enabled: Boolean(clientId),
+    clientId,
+  });
+});
+
+// Verify Google ID token or OAuth access token and sign in / auto-create user
+router.post("/google", async (req, res): Promise<void> => {
+  try {
+    const { credential, accessToken } = req.body as {
+      credential?: string;
+      accessToken?: string;
+    };
+
+    const clientId = getGoogleClientId();
+    if (!clientId) {
+      res.status(503).json({
+        error: "Google Sign-In is not configured on the server yet (missing GOOGLE_CLIENT_ID).",
+      });
+      return;
+    }
+
+    if (!credential && !accessToken) {
+      res.status(400).json({ error: "Google credential or access token is required" });
+      return;
+    }
+
+    let googleId = "";
+    let email = "";
+    let name = "";
+    let avatar: string | undefined;
+
+    if (credential && typeof credential === "string") {
+      const verifyRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
+        { signal: AbortSignal.timeout(7000) }
+      );
+      if (!verifyRes.ok) {
+        res.status(401).json({ error: "Invalid or expired Google ID token" });
+        return;
+      }
+      const info = (await verifyRes.json()) as {
+        sub?: string;
+        email?: string;
+        email_verified?: string | boolean;
+        name?: string;
+        picture?: string;
+        aud?: string;
+      };
+      if (info.aud && info.aud !== clientId) {
+        res.status(401).json({ error: "Google token audience mismatch" });
+        return;
+      }
+      if (!info.email || (info.email_verified !== true && info.email_verified !== "true")) {
+        res.status(401).json({ error: "Google account email is not verified" });
+        return;
+      }
+      googleId = info.sub || "";
+      email = info.email.trim().toLowerCase();
+      name = info.name?.trim() || email.split("@")[0];
+      avatar = info.picture;
+    } else if (accessToken && typeof accessToken === "string") {
+      const [tokenRes, userRes] = await Promise.all([
+        fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`, {
+          signal: AbortSignal.timeout(7000),
+        }),
+        fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: AbortSignal.timeout(7000),
+        }),
+      ]);
+
+      if (!tokenRes.ok || !userRes.ok) {
+        res.status(401).json({ error: "Invalid or expired Google access token" });
+        return;
+      }
+
+      const tokenInfo = (await tokenRes.json()) as { aud?: string; azp?: string };
+      if (tokenInfo.aud && tokenInfo.aud !== clientId && tokenInfo.azp !== clientId) {
+        res.status(401).json({ error: "Google access token client mismatch" });
+        return;
+      }
+
+      const userInfo = (await userRes.json()) as {
+        sub?: string;
+        email?: string;
+        email_verified?: boolean;
+        name?: string;
+        picture?: string;
+      };
+      if (!userInfo.email || !userInfo.email_verified) {
+        res.status(401).json({ error: "Google account email is not verified" });
+        return;
+      }
+      googleId = userInfo.sub || "";
+      email = userInfo.email.trim().toLowerCase();
+      name = userInfo.name?.trim() || email.split("@")[0];
+      avatar = userInfo.picture;
+    }
+
+    let existing = db.getUserByEmail(email);
+    if (existing) {
+      const updated = db.updateUser(existing.id, {
+        googleId: googleId || existing.googleId,
+        avatar: avatar || existing.avatar,
+        name: existing.name || name,
+        provider: "google",
+      });
+      const finalUser = updated || existing;
+      const token = generateToken(finalUser);
+      res.json({ user: db.toSafeUser(finalUser), token, isNewUser: false });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const newUser: UserRecord = {
+      id: `usr_google_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      email,
+      avatar,
+      googleId,
+      provider: "google",
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.createUser(newUser);
+    const token = generateToken(newUser);
+    res.status(201).json({ user: db.toSafeUser(newUser), token, isNewUser: true });
+  } catch (err) {
+    console.error("Google sign in error:", err);
+    res.status(500).json({ error: "Google authentication failed" });
+  }
+});
+
 // Get current user profile
 router.get("/me", requireAuth, (req: AuthenticatedRequest, res): void => {
   const safeUser = db.toSafeUser(req.user!);

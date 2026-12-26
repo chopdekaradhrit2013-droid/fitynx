@@ -107,7 +107,7 @@ export default function Settings() {
                   <p className="font-medium text-foreground">{user.name}</p>
                   <p className="font-mono text-xs text-muted-foreground">{user.email}</p>
                   <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
-                    Member Account
+                    {user.provider === "google" ? "Google Account" : "Member Account"}
                   </span>
                 </div>
               </div>
