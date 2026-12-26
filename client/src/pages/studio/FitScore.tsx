@@ -252,6 +252,12 @@ export default function FitScorePage() {
               image={image}
               historyId={activeRecordId}
               onAnalysisUpdated={handleAnalysisUpdated}
+              onRescorePromoted={(nextAnalysis, nextImage, nextRecordId) => {
+                setActiveAnalysis(nextAnalysis);
+                setImage(nextImage);
+                setImageThumb(nextImage);
+                setActiveRecordId(nextRecordId);
+              }}
             />
           )}
         </div>

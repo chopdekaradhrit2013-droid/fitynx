@@ -1,13 +1,18 @@
+import { OutfitExtractorModal, type ExtractedPieceDraft } from "@/components/site/OutfitExtractorModal";
 import { Thumb } from "@/components/site/studio-ui";
 import { Button } from "@/components/ui/button";
 import { api, type MatchBuyProduct, type MatchBuyRegionInfo } from "@/lib/api";
-import { useStore } from "@/lib/store";
-import { GARMENT_TYPES, type FitScoreAnalysis, type FitScoreMissingPiece, type WardrobeItem } from "@/lib/types";
+import { downloadFitScoreCardPng } from "@/lib/shareCard";
+import { actions, useStore } from "@/lib/store";
+import { GARMENT_TYPES, type FitRescoreComparison, type FitScoreAnalysis, type FitScoreMissingPiece, type WardrobeItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
   AlertCircle,
   ArrowRight,
+  Camera,
+  Check,
   CheckCircle2,
+  Download,
   ExternalLink,
   HelpCircle,
   Layers,
@@ -16,15 +21,19 @@ import {
   PackageX,
   RefreshCw,
   Send,
+  Share2,
   Shirt,
   ShoppingBag,
   Sparkles,
+  TrendingUp,
   Truck,
+  Upload,
   WandSparkles,
 } from "lucide-react";
 import * as React from "react";
 import { Link } from "wouter";
 import { toast } from "sonner";
+import { processSelectedOutfitFile } from "./FitScoreUploadCard";
 
 const CATEGORY_LABELS: Array<{ key: keyof FitScoreAnalysis["categories"]; label: string }> = [
   { key: "colourCoordination", label: "Colour Coordination" },
@@ -65,6 +74,7 @@ export interface FitScoreResultsViewProps {
   image: string;
   historyId?: string;
   onAnalysisUpdated: (next: FitScoreAnalysis) => void;
+  onRescorePromoted?: (next: FitScoreAnalysis, nextImage: string, nextRecordId?: string) => void;
 }
 
 export function FitScoreResultsView({
@@ -72,6 +82,7 @@ export function FitScoreResultsView({
   image,
   historyId,
   onAnalysisUpdated,
+  onRescorePromoted,
 }: FitScoreResultsViewProps) {
   const wardrobeItems = useStore(s => s.items);
   const wardrobeMap = React.useMemo(
@@ -107,6 +118,19 @@ export function FitScoreResultsView({
     Array<{ id: string; promptLabel: string; reply: string; suggestedItems: WardrobeItem[] }>
   >([]);
 
+  // Save Worn Pieces to Wardrobe Modal
+  const [extractorOpen, setExtractorOpen] = React.useState(false);
+
+  // Shareable Card & Public Link
+  const [cardBusy, setCardBusy] = React.useState(false);
+  const [shareBusy, setShareBusy] = React.useState(false);
+  const [shareUrl, setShareUrl] = React.useState<string | null>(null);
+
+  // Before vs After Re-Score
+  const [rescoreImage, setRescoreImage] = React.useState<string | null>(null);
+  const [rescoreBusy, setRescoreBusy] = React.useState(false);
+  const [rescoreResult, setRescoreResult] = React.useState<FitRescoreComparison | null>(null);
+
   const activeMissingPiece: FitScoreMissingPiece | undefined =
     analysis.missingPieces[activeMissingIdx] || analysis.missingPieces[0];
 
@@ -118,7 +142,92 @@ export function FitScoreResultsView({
     setSelectedComboItems([]);
     setComboFeedback(null);
     setFollowUpHistory([]);
+    setShareUrl(null);
+    setRescoreResult(null);
+    setRescoreImage(null);
   }, [analysis.id]);
+
+  const handleSaveExtractedPieces = (pieces: ExtractedPieceDraft[]) => {
+    if (pieces.length === 0) return;
+    const now = Date.now();
+    const toAdd: WardrobeItem[] = pieces.map((p, idx) => ({
+      id: p.id || `item_${now}_${idx}`,
+      name: p.name,
+      type: p.type,
+      colorName: p.colorName,
+      colorHex: p.colorHex,
+      notes: p.notes || (p.fabric ? `Fabric: ${p.fabric}` : "Saved from FitScore AI"),
+      image: p.image,
+      createdAt: now - idx,
+    }));
+    void actions.addItems(toAdd);
+    setExtractorOpen(false);
+    toast.success(`Saved ${toAdd.length} piece${toAdd.length === 1 ? "" : "s"} to your Wardrobe!`);
+  };
+
+  const handleDownloadCard = async () => {
+    setCardBusy(true);
+    try {
+      await downloadFitScoreCardPng(analysis, image);
+      toast.success("FitScore Verdict Card downloaded!");
+    } catch {
+      toast.error("Could not generate PNG card.");
+    } finally {
+      setCardBusy(false);
+    }
+  };
+
+  const handleCreateShareLink = async () => {
+    setShareBusy(true);
+    try {
+      const res = await api.fitscore.createShare({
+        kind: "fitscore",
+        occasion: analysis.occasion,
+        stylePreference: analysis.stylePreference,
+        fitscore: {
+          imageThumb: image.length < 400_000 ? image : "",
+          overallScore: analysis.overallScore,
+          headline: analysis.headline,
+          summaryExplanation: analysis.summaryExplanation,
+          strengths: analysis.strengths,
+          categories: analysis.categories,
+        },
+      });
+      const url = `${window.location.origin}/share/${res.share.id}`;
+      setShareUrl(url);
+      await navigator.clipboard?.writeText(url).catch(() => {});
+      toast.success("Shareable FitScore link created & copied!");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not create share link.");
+    } finally {
+      setShareBusy(false);
+    }
+  };
+
+  const handleRescoreFile = async (file?: File) => {
+    if (!file) return;
+    setRescoreBusy(true);
+    try {
+      const { full, thumb } = await processSelectedOutfitFile(file);
+      setRescoreImage(full);
+      const res = await api.fitscore.rescore({
+        newImage: full,
+        newImageThumb: thumb,
+        previousAnalysis: analysis,
+        wardrobeItems: toCompactWardrobe(),
+        saveToHistory: true,
+      });
+      setRescoreResult(res.comparison);
+      if (res.record) {
+        void actions.addFitScore(res.record);
+      }
+      toast.success(`Re-scored: ${res.comparison.newScore.toFixed(1)}/10 (${res.comparison.scoreDelta >= 0 ? "+" : ""}${res.comparison.scoreDelta.toFixed(1)})`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not re-score adjusted outfit.");
+    } finally {
+      setRescoreBusy(false);
+    }
+  };
 
   const toCompactWardrobe = () =>
     wardrobeItems.map(i => ({
@@ -368,6 +477,63 @@ export function FitScoreResultsView({
                 <p className="mt-1.5">{analysis.subjectiveNote}</p>
               </div>
             </div>
+
+            {/* Quick Actions Bar: Save to Wardrobe + Export Card + Share Link */}
+            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setExtractorOpen(true)}
+                className="gap-1.5 text-xs"
+              >
+                <Shirt className="size-3.5 text-[#F26A4B]" />
+                Save worn pieces to Wardrobe
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={cardBusy}
+                onClick={handleDownloadCard}
+                className="gap-1.5 text-xs"
+              >
+                <Download className="size-3.5" />
+                {cardBusy ? "Exporting PNG..." : "Download Verdict Card"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={shareBusy}
+                onClick={handleCreateShareLink}
+                className="gap-1.5 text-xs"
+              >
+                <Share2 className="size-3.5" />
+                {shareBusy ? "Creating link..." : "Share Verdict Link"}
+              </Button>
+            </div>
+
+            {shareUrl && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F26A4B]/30 bg-[#F26A4B]/5 px-3.5 py-2.5 text-xs">
+                <span className="truncate font-mono text-[11px] text-foreground">{shareUrl}</span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(shareUrl);
+                      toast.success("Copied link!");
+                    }}
+                    className="inline-flex items-center gap-1 font-medium text-[#F26A4B] hover:underline"
+                  >
+                    <Check className="size-3" /> Copy
+                  </button>
+                  <a href={shareUrl} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground">
+                    Open ↗
+                  </a>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -519,6 +685,134 @@ export function FitScoreResultsView({
             </div>
           ))}
         </div>
+      </section>
+
+      {/* BEFORE VS AFTER RE-SCORE MY UPGRADE */}
+      <section className="rounded-2xl border border-border bg-card p-6 md:p-8 space-y-5">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <p className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-[#F26A4B]">
+              <TrendingUp className="size-3.5" />
+              Before vs After Progress
+            </p>
+            <h3 className="mt-1 font-serif text-2xl tracking-[-0.03em] md:text-3xl">
+              Try a tweak &amp; Re-Score
+            </h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Changed shoes, added a layer, or adjusted proportions? Upload your updated look to measure your score delta.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground hover:opacity-90">
+              {rescoreBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
+              <span>{rescoreBusy ? "Re-scoring..." : "Upload Adjusted Look"}</span>
+              <input
+                type="file"
+                accept="image/*"
+                disabled={rescoreBusy}
+                className="hidden"
+                onChange={e => {
+                  void handleRescoreFile(e.target.files?.[0]);
+                  if (e.target) e.target.value = "";
+                }}
+              />
+            </label>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground hover:bg-accent">
+              <Camera className="size-3.5" />
+              <span>Camera</span>
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                disabled={rescoreBusy}
+                className="hidden"
+                onChange={e => {
+                  void handleRescoreFile(e.target.files?.[0]);
+                  if (e.target) e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
+        </div>
+
+        {rescoreResult && rescoreImage && (
+          <div className="rounded-2xl border border-[#F26A4B]/40 bg-background/70 p-5 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h4 className="font-serif text-2xl tracking-[-0.02em]">{rescoreResult.comparisonHeadline}</h4>
+                <p className="mt-1 text-xs text-muted-foreground">{rescoreResult.comparisonSummary}</p>
+              </div>
+              <span
+                className={cn(
+                  "rounded-full px-3.5 py-1.5 font-mono text-xs font-semibold",
+                  rescoreResult.scoreDelta >= 0
+                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                    : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                )}
+              >
+                {rescoreResult.previousScore.toFixed(1)} → {rescoreResult.newScore.toFixed(1)} (
+                {rescoreResult.scoreDelta >= 0 ? "+" : ""}
+                {rescoreResult.scoreDelta.toFixed(1)})
+              </span>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3">
+                <img src={image} alt="Before look" className="h-24 w-20 rounded-lg object-cover border border-border" />
+                <div>
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Before</p>
+                  <p className="font-serif text-3xl">{rescoreResult.previousScore.toFixed(1)}<span className="text-xs text-muted-foreground">/10</span></p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 rounded-xl border border-[#F26A4B]/40 bg-card p-3">
+                <img src={rescoreImage} alt="After look" className="h-24 w-20 rounded-lg object-cover border border-border" />
+                <div>
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-[#F26A4B]">After Adjustment</p>
+                  <p className="font-serif text-3xl">{rescoreResult.newScore.toFixed(1)}<span className="text-xs text-muted-foreground">/10</span></p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 text-xs">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  What Improved
+                </p>
+                <ul className="mt-1.5 space-y-1 text-muted-foreground">
+                  {rescoreResult.whatImproved.map((w, i) => (
+                    <li key={i}>• {w}</li>
+                  ))}
+                </ul>
+              </div>
+              {rescoreResult.stillToPolish.length > 0 && (
+                <div>
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    Optional Next Polish
+                  </p>
+                  <ul className="mt-1.5 space-y-1 text-muted-foreground">
+                    {rescoreResult.stillToPolish.map((s, i) => (
+                      <li key={i}>• {s}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            {onRescorePromoted && (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onRescorePromoted(rescoreResult.newAnalysis, rescoreImage, rescoreResult.newAnalysis.id)}
+                  className="text-xs"
+                >
+                  Open Full Breakdown for Adjusted Look →
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* 9. MY WARDROBE FIRST */}
@@ -1115,6 +1409,13 @@ export function FitScoreResultsView({
           </div>
         )}
       </section>
+
+      <OutfitExtractorModal
+        open={extractorOpen}
+        onClose={() => setExtractorOpen(false)}
+        originalImage={image}
+        onConfirm={handleSaveExtractedPieces}
+      />
     </div>
   );
 }

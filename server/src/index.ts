@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import path from "node:path";
+import { db } from "./db.js";
 import authRoutes from "./routes/auth.js";
 import wardrobeRoutes from "./routes/wardrobe.js";
 import looksRoutes from "./routes/looks.js";
@@ -31,6 +32,12 @@ app.use(
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
+// Hydrate optional cloud persistence before serving API routes
+app.use("/api", async (_req, _res, next) => {
+  await db.ensureReady();
+  next();
+});
+
 // Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/wardrobe", wardrobeRoutes);
@@ -43,8 +50,13 @@ app.use("/api/matchbuy", matchbuyRoutes);
 app.use("/api/fitscore", fitscoreRoutes);
 
 // Health check
-app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", timestamp: new Date().toISOString() });
+app.get("/api/health", async (_req, res) => {
+  await db.ensureReady();
+  res.json({
+    status: "ok",
+    timestamp: new Date().toISOString(),
+    storage: db.getStorageStatus(),
+  });
 });
 
 // Fallback error handler

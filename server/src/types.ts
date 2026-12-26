@@ -154,11 +154,44 @@ export interface FitScoreHistoryRecord {
   createdAt: number;
 }
 
+export interface SharedFitRecord {
+  id: string;
+  userId: string;
+  authorName: string;
+  kind: "fitscore" | "battle";
+  occasion: string;
+  stylePreference: string;
+  createdAt: number;
+  fitscore?: {
+    imageThumb: string;
+    overallScore: number;
+    headline: string;
+    summaryExplanation: string;
+    strengths: string[];
+    categories: FitScoreCategoryScores;
+  };
+  battle?: {
+    verdictHeadline: string;
+    detailedComparison: string;
+    outcome: "winner" | "tie";
+    winnerLabel: string | null;
+    outfits: Array<{
+      label: string;
+      imageThumb: string;
+      overallScore: number;
+      aestheticTag: string;
+      standoutStrength: string;
+    }>;
+    votes: Record<string, number>;
+  };
+}
+
 export interface DatabaseSchema {
   users: UserRecord[];
   wardrobe: WardrobeItemRecord[];
   looks: LookRecord[];
   plans: PlanRecord[];
   fitscores?: FitScoreHistoryRecord[];
+  sharedFits?: SharedFitRecord[];
 }
 

@@ -12,6 +12,7 @@ import Studio from "./pages/studio/Studio";
 import AuthPage from "./pages/AuthPage";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsOfService from "./pages/TermsOfService";
+import SharedFitPage from "./pages/SharedFitPage";
 
 function ScrollToTop() {
   const [location] = useLocation();
@@ -33,6 +34,7 @@ export default function App() {
               <Route path="/signup">{() => <AuthPage initialMode="signup" />}</Route>
               <Route path="/privacy" component={PrivacyPolicy} />
               <Route path="/terms" component={TermsOfService} />
+              <Route path="/share/:id" component={SharedFitPage} />
               <Route path="/app">{() => <ProtectedRoute component={Studio} />}</Route>
               <Route path="/app/:section">{() => <ProtectedRoute component={Studio} />}</Route>
               <Route component={NotFound} />

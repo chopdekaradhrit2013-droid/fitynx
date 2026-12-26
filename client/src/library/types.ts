@@ -189,3 +189,45 @@ export interface FitBattleResult {
   tieNote?: string;
   usedAi: boolean;
 }
+
+export interface FitRescoreComparison {
+  previousScore: number;
+  newScore: number;
+  scoreDelta: number;
+  whatImproved: string[];
+  stillToPolish: string[];
+  comparisonHeadline: string;
+  comparisonSummary: string;
+  newAnalysis: FitScoreAnalysis;
+}
+
+export interface SharedFitRecord {
+  id: string;
+  authorName: string;
+  kind: "fitscore" | "battle";
+  occasion: string;
+  stylePreference: string;
+  createdAt: number;
+  fitscore?: {
+    imageThumb: string;
+    overallScore: number;
+    headline: string;
+    summaryExplanation: string;
+    strengths: string[];
+    categories: FitScoreCategoryScores;
+  };
+  battle?: {
+    verdictHeadline: string;
+    detailedComparison: string;
+    outcome: "winner" | "tie";
+    winnerLabel: string | null;
+    outfits: Array<{
+      label: string;
+      imageThumb: string;
+      overallScore: number;
+      aestheticTag: string;
+      standoutStrength: string;
+    }>;
+    votes: Record<string, number>;
+  };
+}

@@ -1,14 +1,18 @@
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { downloadFitBattleCardPng } from "@/lib/shareCard";
 import type { FitBattleResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
   Camera,
+  Check,
   CheckCircle2,
+  Download,
   Loader2,
   Plus,
   RotateCcw,
   Scale,
+  Share2,
   Sparkles,
   Swords,
   Trash2,
@@ -37,6 +41,61 @@ export function FitBattleArena() {
   const [busy, setBusy] = React.useState(false);
   const [result, setResult] = React.useState<FitBattleResult | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [pollUrl, setPollUrl] = React.useState<string | null>(null);
+  const [pollBusy, setPollBusy] = React.useState(false);
+  const [cardBusy, setCardBusy] = React.useState(false);
+
+  const handleCreatePoll = async () => {
+    if (!result) return;
+    setPollBusy(true);
+    try {
+      const res = await api.fitscore.createShare({
+        kind: "battle",
+        occasion,
+        stylePreference,
+        battle: {
+          verdictHeadline: result.verdictHeadline,
+          detailedComparison: result.detailedComparison,
+          outcome: result.outcome,
+          winnerLabel: result.winnerLabel,
+          outfits: readySlots.map(s => {
+            const metric = result.outfits.find(o => o.label === s.label);
+            return {
+              label: s.label,
+              imageThumb: s.image && s.image.length < 400_000 ? s.image : "",
+              overallScore: metric?.overallScore ?? 7.5,
+              aestheticTag: metric?.aestheticTag ?? "Styled look",
+              standoutStrength: metric?.standoutStrength ?? "",
+            };
+          }),
+        },
+      });
+      const url = `${window.location.origin}/share/${res.share.id}`;
+      setPollUrl(url);
+      await navigator.clipboard?.writeText(url).catch(() => {});
+      toast.success("Friend Fit Battle poll link created & copied!");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not create poll link.");
+    } finally {
+      setPollBusy(false);
+    }
+  };
+
+  const handleDownloadBattleCard = async () => {
+    if (!result) return;
+    setCardBusy(true);
+    try {
+      await downloadFitBattleCardPng(
+        result,
+        readySlots.map(s => ({ label: s.label, image: s.image! }))
+      );
+      toast.success("Fit Battle Card downloaded!");
+    } catch {
+      toast.error("Could not generate PNG card.");
+    } finally {
+      setCardBusy(false);
+    }
+  };
 
   const handleFileForSlot = async (slotId: string, file?: File) => {
     if (!file) return;
@@ -338,7 +397,51 @@ export function FitBattleArena() {
               </p>
               <h3 className="mt-2 font-serif text-3xl tracking-[-0.03em]">{result.verdictHeadline}</h3>
             </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={cardBusy}
+                onClick={handleDownloadBattleCard}
+                className="gap-1.5 text-xs"
+              >
+                <Download className="size-3.5" />
+                {cardBusy ? "Exporting..." : "Download Battle Card"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={pollBusy}
+                onClick={handleCreatePoll}
+                className="gap-1.5 text-xs"
+              >
+                <Share2 className="size-3.5" />
+                {pollBusy ? "Creating Poll..." : "Create Friend Poll Link"}
+              </Button>
+            </div>
           </div>
+
+          {pollUrl && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F26A4B]/30 bg-[#F26A4B]/5 px-4 py-2.5 text-xs">
+              <span className="truncate font-mono text-[11px] text-foreground">{pollUrl}</span>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(pollUrl);
+                    toast.success("Poll link copied!");
+                  }}
+                  className="inline-flex items-center gap-1 font-medium text-[#F26A4B] hover:underline"
+                >
+                  <Check className="size-3" /> Copy Poll Link
+                </button>
+                <a href={pollUrl} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground">
+                  Open Poll ↗
+                </a>
+              </div>
+            </div>
+          )}
 
           <p className="text-sm leading-7 text-muted-foreground">{result.detailedComparison}</p>
 

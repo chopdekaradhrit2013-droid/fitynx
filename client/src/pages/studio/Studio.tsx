@@ -7,13 +7,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { Award, CalendarDays, Heart, Loader2, LogOut, Menu, Moon, Settings as SettingsIcon, Shirt, ShoppingBag, Sparkles, Sun, X } from "lucide-react";
+import { Award, BarChart3, CalendarDays, Heart, Loader2, LogOut, Menu, Moon, Settings as SettingsIcon, Shirt, ShoppingBag, Sparkles, Sun, X } from "lucide-react";
 import * as React from "react";
 import { Link, useParams, useLocation } from "wouter";
 import { toast } from "sonner";
 import NotFound from "../NotFound";
 import MatchBuyPage from "./MatchBuy";
 import FitScorePage from "./FitScore";
+import AnalyticsPage from "./Analytics";
 import Plan from "./Plan";
 import Saved from "./Saved";
 import Settings from "./Settings";
@@ -25,6 +26,7 @@ const NAV = [
   { key: "stylist", href: "/app/stylist", label: "Stylist", icon: Sparkles },
   { key: "fitscore", href: "/app/fitscore", label: "FitScore AI", icon: Award },
   { key: "matchbuy", href: "/app/matchbuy", label: "MatchBuy", icon: ShoppingBag },
+  { key: "analytics", href: "/app/analytics", label: "Analytics", icon: BarChart3 },
   { key: "saved", href: "/app/saved", label: "Saved looks", icon: Heart },
   { key: "calendar", href: "/app/calendar", label: "Calendar", icon: CalendarDays },
   { key: "settings", href: "/app/settings", label: "Settings", icon: SettingsIcon },
@@ -213,7 +215,7 @@ export default function Studio() {
         {persistError && <div role="alert" className="border-b border-destructive/30 bg-destructive/10 px-5 py-2 text-xs text-destructive md:px-8">Your browser is blocking local storage, so changes won’t be kept after you close this tab. Disable private browsing or allow site data to save your wardrobe.</div>}
         <div className="mx-auto max-w-[1440px] px-5 py-8 md:px-8 md:py-12">
           {!ready ? <div className="flex min-h-[40vh] items-center justify-center"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div> :
-            section === "wardrobe" ? <Wardrobe /> : section === "stylist" ? <StylistPage /> : section === "fitscore" ? <FitScorePage /> : section === "matchbuy" ? <MatchBuyPage /> : section === "saved" ? <Saved /> : section === "calendar" ? <Plan /> : <Settings />}
+            section === "wardrobe" ? <Wardrobe /> : section === "stylist" ? <StylistPage /> : section === "fitscore" ? <FitScorePage /> : section === "matchbuy" ? <MatchBuyPage /> : section === "analytics" ? <AnalyticsPage /> : section === "saved" ? <Saved /> : section === "calendar" ? <Plan /> : <Settings />}
         </div>
       </main>
 

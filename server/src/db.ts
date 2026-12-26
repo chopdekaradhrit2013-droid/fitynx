@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { DatabaseSchema, FitScoreAnalysis, FitScoreHistoryRecord, LookRecord, PlanRecord, SafeUser, UserRecord, WardrobeItemRecord } from "./types.js";
+import type { DatabaseSchema, FitScoreAnalysis, FitScoreHistoryRecord, LookRecord, PlanRecord, SafeUser, SharedFitRecord, UserRecord, WardrobeItemRecord } from "./types.js";
 
 function resolveDataDir(): string {
   if (process.env.VERCEL) return "/tmp/fitynx-data";
@@ -28,11 +28,28 @@ function getInitialDatabase(): DatabaseSchema {
     looks: [],
     plans: [],
     fitscores: [],
+    sharedFits: [],
+  };
+}
+
+function getSupabaseConfig(): { url: string; key: string; table: string } | null {
+  const url = process.env.SUPABASE_URL?.trim();
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY)?.trim();
+  if (!url || !key) return null;
+  return {
+    url: url.replace(/\/+$/, ""),
+    key,
+    table: process.env.SUPABASE_KV_TABLE?.trim() || "fitynx_state",
   };
 }
 
 class Database {
   private data: DatabaseSchema;
+  private cloudInitPromise: Promise<void> | null = null;
+  private cloudHydrated = false;
+  private cloudWriteChain: Promise<void> = Promise.resolve();
+  private lastCloudSyncAt: number | null = null;
+  private lastCloudError: string | null = null;
 
   constructor() {
     try {
@@ -49,6 +66,7 @@ class Database {
         if (!this.data.looks) this.data.looks = [];
         if (!this.data.plans) this.data.plans = [];
         if (!this.data.fitscores) this.data.fitscores = [];
+        if (!this.data.sharedFits) this.data.sharedFits = [];
       } catch (err) {
         console.error("Error reading database, creating new database instance:", err);
         this.data = getInitialDatabase();
@@ -60,6 +78,66 @@ class Database {
     }
   }
 
+  async ensureReady(): Promise<void> {
+    if (this.cloudHydrated) return;
+    const cfg = getSupabaseConfig();
+    if (!cfg) {
+      this.cloudHydrated = true;
+      return;
+    }
+    if (!this.cloudInitPromise) {
+      this.cloudInitPromise = (async () => {
+        try {
+          const res = await fetch(
+            `${cfg.url}/rest/v1/${encodeURIComponent(cfg.table)}?id=eq.main&select=payload`,
+            {
+              headers: {
+                apikey: cfg.key,
+                Authorization: `Bearer ${cfg.key}`,
+                Accept: "application/json",
+              },
+            }
+          );
+          if (res.ok) {
+            const rows = (await res.json()) as Array<{ payload?: DatabaseSchema }>;
+            const remote = rows?.[0]?.payload;
+            if (remote && typeof remote === "object") {
+              this.data = {
+                users: Array.isArray(remote.users) ? remote.users : this.data.users,
+                wardrobe: Array.isArray(remote.wardrobe) ? remote.wardrobe : this.data.wardrobe,
+                looks: Array.isArray(remote.looks) ? remote.looks : this.data.looks,
+                plans: Array.isArray(remote.plans) ? remote.plans : this.data.plans,
+                fitscores: Array.isArray(remote.fitscores) ? remote.fitscores : this.data.fitscores,
+                sharedFits: Array.isArray(remote.sharedFits) ? remote.sharedFits : this.data.sharedFits,
+              };
+              this.lastCloudSyncAt = Date.now();
+              this.lastCloudError = null;
+            }
+          } else {
+            this.lastCloudError = `Supabase read HTTP ${res.status}`;
+          }
+        } catch (err) {
+          this.lastCloudError = err instanceof Error ? err.message : "Supabase sync read failed";
+        } finally {
+          this.cloudHydrated = true;
+        }
+      })();
+    }
+    await this.cloudInitPromise;
+  }
+
+  getStorageStatus() {
+    const cfg = getSupabaseConfig();
+    const isVercel = Boolean(process.env.VERCEL);
+    return {
+      mode: cfg ? "supabase_cloud" : isVercel ? "ephemeral_tmp" : "local_json",
+      cloudConfigured: Boolean(cfg),
+      cloudHydrated: this.cloudHydrated,
+      lastCloudSyncAt: this.lastCloudSyncAt,
+      lastCloudError: this.lastCloudError,
+    } as const;
+  }
+
   private save(): void {
     try {
       ensureDirectoryExists(DATA_DIR);
@@ -68,6 +146,33 @@ class Database {
       fs.renameSync(tempFile, DB_FILE);
     } catch (err) {
       console.error("Failed to write database file:", err);
+    }
+
+    const cfg = getSupabaseConfig();
+    if (cfg) {
+      const snapshot = JSON.stringify({ id: "main", payload: this.data });
+      this.cloudWriteChain = this.cloudWriteChain.then(async () => {
+        try {
+          const res = await fetch(`${cfg.url}/rest/v1/${encodeURIComponent(cfg.table)}`, {
+            method: "POST",
+            headers: {
+              apikey: cfg.key,
+              Authorization: `Bearer ${cfg.key}`,
+              "Content-Type": "application/json",
+              Prefer: "resolution=merge-duplicates",
+            },
+            body: snapshot,
+          });
+          if (res.ok) {
+            this.lastCloudSyncAt = Date.now();
+            this.lastCloudError = null;
+          } else {
+            this.lastCloudError = `Supabase write HTTP ${res.status}`;
+          }
+        } catch (err) {
+          this.lastCloudError = err instanceof Error ? err.message : "Supabase sync write failed";
+        }
+      });
     }
   }
 
@@ -242,6 +347,29 @@ class Database {
     if (!this.data.fitscores) return;
     this.data.fitscores = this.data.fitscores.filter(f => f.userId !== userId);
     this.save();
+  }
+
+  // --- Public Shareable FitScore Cards & Friend Polls ---
+  addSharedFit(record: SharedFitRecord): SharedFitRecord {
+    if (!this.data.sharedFits) this.data.sharedFits = [];
+    this.data.sharedFits = [record, ...this.data.sharedFits.filter(s => s.id !== record.id)].slice(0, 100);
+    this.save();
+    return record;
+  }
+
+  getSharedFit(shareId: string): SharedFitRecord | undefined {
+    return (this.data.sharedFits || []).find(s => s.id === shareId);
+  }
+
+  voteSharedFit(shareId: string, label: string): SharedFitRecord | undefined {
+    if (!this.data.sharedFits) return undefined;
+    const item = this.data.sharedFits.find(s => s.id === shareId);
+    if (!item || !item.battle) return undefined;
+    const valid = item.battle.outfits.some(o => o.label === label);
+    if (!valid) return undefined;
+    item.battle.votes[label] = (item.battle.votes[label] || 0) + 1;
+    this.save();
+    return item;
   }
 
   // --- Wipe Data for User ---

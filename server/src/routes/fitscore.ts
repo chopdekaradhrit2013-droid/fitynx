@@ -5,6 +5,7 @@ import {
   analyzeOutfitPhoto,
   answerFitFollowUp,
   regenerateFitUpgrades,
+  rescoreOutfitPhoto,
   runFitBattle,
   type WardrobeSummaryInput,
 } from "../services/fitscore/analyzer.js";
@@ -20,6 +21,37 @@ import {
 import type { FitScoreHistoryRecord, FitScoreMissingPiece } from "../types.js";
 
 const router = Router();
+
+// --- Public Read-Only Share & Friend Poll Routes ---
+
+// GET /api/fitscore/share/:shareId - Fetch a public shared FitScore card or Fit Battle poll
+router.get("/share/:shareId", (req, res): void => {
+  const shareId = Array.isArray(req.params.shareId) ? req.params.shareId[0] : req.params.shareId;
+  const shared = db.getSharedFit(shareId);
+  if (!shared) {
+    res.status(404).json({ error: "Shared FitScore or poll not found" });
+    return;
+  }
+  const { userId: _omit, ...publicPayload } = shared;
+  res.json({ share: publicPayload });
+});
+
+// POST /api/fitscore/share/:shareId/vote - Cast a friend vote on a shared Fit Battle poll
+router.post("/share/:shareId/vote", (req, res): void => {
+  const shareId = Array.isArray(req.params.shareId) ? req.params.shareId[0] : req.params.shareId;
+  const label = String(req.body?.label || "").trim();
+  if (!label) {
+    res.status(400).json({ error: "Outfit label is required to vote." });
+    return;
+  }
+  const updated = db.voteSharedFit(shareId, label);
+  if (!updated) {
+    res.status(404).json({ error: "Poll or outfit choice not found" });
+    return;
+  }
+  const { userId: _omit, ...publicPayload } = updated;
+  res.json({ share: publicPayload });
+});
 
 router.use(requireAuth);
 
@@ -315,6 +347,134 @@ router.delete("/history/:id", (req: AuthenticatedRequest, res): void => {
     return;
   }
   res.json({ success: true });
+});
+
+// POST /api/fitscore/rescore - Re-score an adjusted outfit photo against a prior analysis (Before vs After)
+router.post("/rescore", async (req: AuthenticatedRequest, res): Promise<void> => {
+  try {
+    const userId = req.user!.id;
+    const { newImage, newImageThumb, previousAnalysis, wardrobeItems, saveToHistory = true } = req.body || {};
+    if (!previousAnalysis || !newImage) {
+      res.status(400).json({ error: "New outfit photo and prior analysis are required." });
+      return;
+    }
+
+    const mergedWardrobe = mergeUserWardrobe(userId, wardrobeItems);
+    const comparison = await rescoreOutfitPhoto({
+      newImage,
+      previousAnalysis,
+      wardrobeItems: mergedWardrobe,
+    });
+
+    let record: FitScoreHistoryRecord | undefined;
+    if (saveToHistory) {
+      const safeThumb =
+        typeof newImageThumb === "string" && newImageThumb.startsWith("data:image/") && newImageThumb.length < 450_000
+          ? newImageThumb
+          : typeof newImage === "string" && newImage.length < 450_000
+            ? newImage
+            : "";
+
+      record = db.addFitScore({
+        id: comparison.newAnalysis.id,
+        userId,
+        imageThumb: safeThumb,
+        occasion: comparison.newAnalysis.occasion,
+        stylePreference: comparison.newAnalysis.stylePreference,
+        analysis: comparison.newAnalysis,
+        createdAt: comparison.newAnalysis.createdAt,
+      });
+    }
+
+    res.json({ comparison, record });
+  } catch (err: any) {
+    const status = err?.statusCode || 500;
+    console.error("FitScore rescore error:", err);
+    res.status(status).json({ error: err?.message || "Failed to re-score outfit" });
+  }
+});
+
+// POST /api/fitscore/share - Create a public shareable FitScore card or Fit Battle friend poll
+router.post("/share", (req: AuthenticatedRequest, res): void => {
+  try {
+    const user = req.user!;
+    const { kind, occasion, stylePreference, fitscore, battle } = req.body || {};
+    if (kind !== "fitscore" && kind !== "battle") {
+      res.status(400).json({ error: "Share kind must be 'fitscore' or 'battle'." });
+      return;
+    }
+
+    const shareId = `share_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const safeAuthor = user.name?.split(" ")[0] || "FITYNX Member";
+
+    if (kind === "fitscore") {
+      if (!fitscore || typeof fitscore.overallScore !== "number") {
+        res.status(400).json({ error: "Valid FitScore payload is required." });
+        return;
+      }
+      const created = db.addSharedFit({
+        id: shareId,
+        userId: user.id,
+        authorName: safeAuthor,
+        kind: "fitscore",
+        occasion: String(occasion || "Everyday"),
+        stylePreference: String(stylePreference || "Balanced"),
+        createdAt: Date.now(),
+        fitscore: {
+          imageThumb: typeof fitscore.imageThumb === "string" && fitscore.imageThumb.length < 450_000 ? fitscore.imageThumb : "",
+          overallScore: fitscore.overallScore,
+          headline: String(fitscore.headline || "FitScore Verdict"),
+          summaryExplanation: String(fitscore.summaryExplanation || ""),
+          strengths: Array.isArray(fitscore.strengths) ? fitscore.strengths.slice(0, 5).map(String) : [],
+          categories: fitscore.categories,
+        },
+      });
+      const { userId: _omit, ...publicPayload } = created;
+      res.status(201).json({ share: publicPayload });
+      return;
+    }
+
+    if (!battle || !Array.isArray(battle.outfits) || battle.outfits.length < 2) {
+      res.status(400).json({ error: "Valid Fit Battle payload is required." });
+      return;
+    }
+
+    const votes: Record<string, number> = {};
+    const sanitizedOutfits = battle.outfits.slice(0, 4).map((o: any) => {
+      const label = String(o.label || "Outfit");
+      votes[label] = 0;
+      return {
+        label,
+        imageThumb: typeof o.imageThumb === "string" && o.imageThumb.length < 450_000 ? o.imageThumb : "",
+        overallScore: Number(o.overallScore) || 7.5,
+        aestheticTag: String(o.aestheticTag || "Styled look"),
+        standoutStrength: String(o.standoutStrength || ""),
+      };
+    });
+
+    const created = db.addSharedFit({
+      id: shareId,
+      userId: user.id,
+      authorName: safeAuthor,
+      kind: "battle",
+      occasion: String(occasion || "Everyday"),
+      stylePreference: String(stylePreference || "Balanced"),
+      createdAt: Date.now(),
+      battle: {
+        verdictHeadline: String(battle.verdictHeadline || "Fit Battle Poll"),
+        detailedComparison: String(battle.detailedComparison || ""),
+        outcome: battle.outcome === "tie" ? "tie" : "winner",
+        winnerLabel: battle.winnerLabel ? String(battle.winnerLabel) : null,
+        outfits: sanitizedOutfits,
+        votes,
+      },
+    });
+    const { userId: _omit, ...publicPayload } = created;
+    res.status(201).json({ share: publicPayload });
+  } catch (err: any) {
+    console.error("Create share error:", err);
+    res.status(500).json({ error: err?.message || "Failed to create shareable link" });
+  }
 });
 
 // DELETE /api/fitscore/history - Clear all FitScore history for authenticated user

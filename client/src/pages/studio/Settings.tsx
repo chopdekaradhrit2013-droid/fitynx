@@ -4,7 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { actions, useStore } from "@/lib/store";
 import { api } from "@/lib/api";
-import { Download, LogOut, Moon, ShieldCheck, Sparkles, Sun, Trash2, Upload } from "lucide-react";
+import { Cloud, Download, LogOut, Moon, RefreshCw, ShieldCheck, Sparkles, Sun, Trash2, Upload } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -26,6 +26,8 @@ export default function Settings() {
 
   const [serverAiStatus, setServerAiStatus] = useState<string>("Checking...");
   const [serverActive, setServerActive] = useState(false);
+  const [storageMode, setStorageMode] = useState<"supabase_cloud" | "local_json" | "ephemeral_tmp" | null>(null);
+  const [syncingNow, setSyncingNow] = useState(false);
 
   useEffect(() => {
     api.ai.status()
@@ -36,6 +38,11 @@ export default function Settings() {
       .catch(() => {
         setServerAiStatus("Local Mode");
       });
+    api.health()
+      .then(res => {
+        if (res.storage?.mode) setStorageMode(res.storage.mode);
+      })
+      .catch(() => {});
   }, []);
 
   const items = useStore(s => s.items);
@@ -138,15 +145,53 @@ export default function Settings() {
           </div>
         </Card>
 
-        {/* Privacy */}
-        <Card label="Privacy" title="Private on-device & personal storage">
+        {/* Privacy & Cloud Sync */}
+        <Card label="Privacy & Sync" title="Private storage & cross-device sync">
           <p className="flex items-start gap-2">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
             Photos, wardrobe details, and saved looks are linked to your personal account and stored securely. Your closet remains strictly yours.
           </p>
-          <p className="mt-3">
-            Use export at any time to keep a local JSON backup of your pieces, looks, and calendar.
-          </p>
+          <div className="mt-3 rounded-xl border border-border bg-background/60 p-3 text-xs space-y-1.5">
+            <p className="flex items-center gap-1.5 font-medium text-foreground">
+              <Cloud className="size-3.5 text-[#F26A4B]" />
+              Backend Persistence:{" "}
+              <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                {storageMode === "supabase_cloud"
+                  ? "Cloud Postgres (Supabase)"
+                  : storageMode === "ephemeral_tmp"
+                    ? "Serverless Temp + Browser IndexedDB"
+                    : "Local Server JSON + IndexedDB"}
+              </span>
+            </p>
+            {storageMode !== "supabase_cloud" && (
+              <p className="text-[11px] leading-4 text-muted-foreground">
+                Tip: Add <code className="font-mono">SUPABASE_URL</code> and <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code> in Vercel / <code className="font-mono">server/.env</code> (table <code className="font-mono">fitynx_state</code>) for permanent multi-device cloud sync, or export JSON anytime.
+              </p>
+            )}
+          </div>
+          <div className="mt-3">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={syncingNow}
+              onClick={async () => {
+                setSyncingNow(true);
+                try {
+                  if (items.length > 0) await api.wardrobe.add(items);
+                  if (looks.length > 0) await api.looks.save(looks);
+                  toast.success("Local wardrobe & looks synced to server!");
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Could not sync to server");
+                } finally {
+                  setSyncingNow(false);
+                }
+              }}
+              className="gap-1.5 text-xs"
+            >
+              <RefreshCw className={`size-3.5 ${syncingNow ? "animate-spin" : ""}`} />
+              {syncingNow ? "Syncing..." : "Sync Closet to Server Now"}
+            </Button>
+          </div>
         </Card>
 
         {/* Your Data */}

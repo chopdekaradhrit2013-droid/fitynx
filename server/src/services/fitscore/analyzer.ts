@@ -692,3 +692,99 @@ Return ONLY valid JSON matching this schema:
     usedAi: true,
   };
 }
+
+export interface FitRescoreComparison {
+  previousScore: number;
+  newScore: number;
+  scoreDelta: number;
+  whatImproved: string[];
+  stillToPolish: string[];
+  comparisonHeadline: string;
+  comparisonSummary: string;
+  newAnalysis: FitScoreAnalysis;
+}
+
+export async function rescoreOutfitPhoto(params: {
+  newImage: string;
+  previousAnalysis: FitScoreAnalysis;
+  wardrobeItems: WardrobeSummaryInput[];
+}): Promise<FitRescoreComparison> {
+  if (!hasConfiguredGeminiKey()) {
+    const err = new Error("AI stylist service is not configured on the server (missing GEMINI_API_KEY).");
+    (err as any).statusCode = 503;
+    throw err;
+  }
+
+  // Run full fresh analysis on the adjusted outfit first, then compare constructively
+  const freshAnalysis = await analyzeOutfitPhoto({
+    image: params.newImage,
+    occasion: params.previousAnalysis.occasion,
+    stylePreference: params.previousAnalysis.stylePreference,
+    wardrobeItems: params.wardrobeItems,
+  });
+
+  const deltaPrompt = `You are FitScore AI comparing a user's BEFORE and AFTER outfit adjustment.
+
+BEFORE ANALYSIS:
+- Score: ${params.previousAnalysis.overallScore}/10
+- Headline: ${params.previousAnalysis.headline}
+- Detected pieces: ${params.previousAnalysis.detectedPieces.join(", ")}
+- Earlier weaknesses: ${params.previousAnalysis.weaknesses.join("; ")}
+- Suggested upgrades: ${params.previousAnalysis.upgrades.map(u => u.title).join("; ")}
+
+AFTER ANALYSIS:
+- Score: ${freshAnalysis.overallScore}/10
+- Headline: ${freshAnalysis.headline}
+- Detected pieces: ${freshAnalysis.detectedPieces.join(", ")}
+- Strengths: ${freshAnalysis.strengths.join("; ")}
+- Remaining opportunities: ${freshAnalysis.weaknesses.join("; ")}
+
+Be encouraging, honest, and grounded ONLY in what changed between the two outfit analyses. Never criticize body/face.
+Return ONLY valid JSON:
+{
+  "comparisonHeadline": "Crisp 4-8 word before-vs-after headline",
+  "comparisonSummary": "2-3 sentence encouraging explanation of how the adjustment shifted the overall look.",
+  "whatImproved": ["Specific improvement 1", "Specific improvement 2"],
+  "stillToPolish": ["Optional next tweak 1"]
+}`;
+
+  let comparisonHeadline = "Adjusted look evaluated";
+  let comparisonSummary = freshAnalysis.summaryExplanation;
+  let whatImproved: string[] = freshAnalysis.strengths.slice(0, 3);
+  let stillToPolish: string[] = freshAnalysis.weaknesses.slice(0, 2);
+
+  try {
+    const cmpRes = await callGemini({
+      timeoutMs: 12000,
+      maxAttempts: 4,
+      contents: [{ parts: [{ text: deltaPrompt }] }],
+      generationConfig: { response_mime_type: "application/json", temperature: 0.3 },
+    });
+    if (cmpRes.ok) {
+      const parsed = parseGeminiJson<any>(cmpRes.text);
+      if (parsed.comparisonHeadline) comparisonHeadline = String(parsed.comparisonHeadline).trim();
+      if (parsed.comparisonSummary) comparisonSummary = String(parsed.comparisonSummary).trim();
+      if (Array.isArray(parsed.whatImproved) && parsed.whatImproved.length > 0) {
+        whatImproved = parsed.whatImproved.map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 4);
+      }
+      if (Array.isArray(parsed.stillToPolish)) {
+        stillToPolish = parsed.stillToPolish.map((s: unknown) => String(s).trim()).filter(Boolean).slice(0, 3);
+      }
+    }
+  } catch {
+    // keep fresh analysis summary as graceful fallback
+  }
+
+  const scoreDelta = Math.round((freshAnalysis.overallScore - params.previousAnalysis.overallScore) * 10) / 10;
+
+  return {
+    previousScore: params.previousAnalysis.overallScore,
+    newScore: freshAnalysis.overallScore,
+    scoreDelta,
+    whatImproved,
+    stillToPolish,
+    comparisonHeadline,
+    comparisonSummary,
+    newAnalysis: freshAnalysis,
+  };
+}

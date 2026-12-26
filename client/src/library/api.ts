@@ -1,5 +1,6 @@
 import type {
   FitBattleResult,
+  FitRescoreComparison,
   FitScoreAnalysis,
   FitScoreHistoryEntry,
   FitScoreMissingPiece,
@@ -7,6 +8,7 @@ import type {
   FitScoreWardrobeMatch,
   Look,
   PlanEntry,
+  SharedFitRecord,
   WardrobeItem,
 } from "./types";
 
@@ -172,6 +174,20 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 }
 
 export const api = {
+  async health(): Promise<{
+    status: string;
+    timestamp: string;
+    storage?: {
+      mode: "supabase_cloud" | "local_json" | "ephemeral_tmp";
+      cloudConfigured: boolean;
+      cloudHydrated: boolean;
+      lastCloudSyncAt: number | null;
+      lastCloudError: string | null;
+    };
+  }> {
+    return request("/api/health");
+  },
+
   auth: {
     async signup(data: { name: string; email: string; password: string }): Promise<{ user: ApiUser; token: string }> {
       const res = await request<{ user: ApiUser; token: string }>("/api/auth/signup", {
@@ -535,6 +551,62 @@ export const api = {
     async clearHistory(): Promise<{ success: boolean }> {
       return request("/api/fitscore/history", {
         method: "DELETE",
+      });
+    },
+
+    async rescore(params: {
+      newImage: string;
+      newImageThumb?: string;
+      previousAnalysis: FitScoreAnalysis;
+      wardrobeItems: Array<{ id: string; name: string; type: string; colorName: string; colorHex: string; notes?: string }>;
+      saveToHistory?: boolean;
+    }): Promise<{ comparison: FitRescoreComparison; record?: FitScoreHistoryEntry }> {
+      return request("/api/fitscore/rescore", {
+        method: "POST",
+        body: JSON.stringify(params),
+      });
+    },
+
+    async createShare(params: {
+      kind: "fitscore" | "battle";
+      occasion: string;
+      stylePreference: string;
+      fitscore?: {
+        imageThumb: string;
+        overallScore: number;
+        headline: string;
+        summaryExplanation: string;
+        strengths: string[];
+        categories: FitScoreAnalysis["categories"];
+      };
+      battle?: {
+        verdictHeadline: string;
+        detailedComparison: string;
+        outcome: "winner" | "tie";
+        winnerLabel: string | null;
+        outfits: Array<{
+          label: string;
+          imageThumb: string;
+          overallScore: number;
+          aestheticTag: string;
+          standoutStrength: string;
+        }>;
+      };
+    }): Promise<{ share: SharedFitRecord }> {
+      return request("/api/fitscore/share", {
+        method: "POST",
+        body: JSON.stringify(params),
+      });
+    },
+
+    async getShare(shareId: string): Promise<{ share: SharedFitRecord }> {
+      return request(`/api/fitscore/share/${encodeURIComponent(shareId)}`);
+    },
+
+    async voteShare(shareId: string, label: string): Promise<{ share: SharedFitRecord }> {
+      return request(`/api/fitscore/share/${encodeURIComponent(shareId)}/vote`, {
+        method: "POST",
+        body: JSON.stringify({ label }),
       });
     },
   },
