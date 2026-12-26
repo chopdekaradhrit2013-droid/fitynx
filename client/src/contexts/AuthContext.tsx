@@ -5,7 +5,6 @@ import {
   setCurrentSession,
   signInUser,
   signUpUser,
-  guestUser,
   type SignInData,
   type SignUpData,
   type User,
@@ -19,7 +18,6 @@ interface AuthContextType {
   signUp: (data: SignUpData) => Promise<User>;
   signIn: (data: SignInData) => Promise<User>;
   signInWithGoogle: (payload: { credential?: string; accessToken?: string }) => Promise<{ user: User; isNewUser?: boolean }>;
-  signInAsGuest: () => Promise<User>;
   signOut: () => Promise<void>;
   updateProfile: (updates: Partial<User>) => Promise<User>;
 }
@@ -165,29 +163,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { user: sessionUser, isNewUser: res.isNewUser };
   };
 
-  const handleSignInAsGuest = async (): Promise<User> => {
-    try {
-      const res = await api.auth.guest();
-      const sessionUser: User = {
-        id: res.user.id,
-        name: res.user.name,
-        email: res.user.email,
-        avatar: res.user.avatar,
-        provider: "email",
-        createdAt: res.user.createdAt,
-      };
-      setUser(sessionUser);
-      setCurrentSession(sessionUser);
-      await initStore(sessionUser.id);
-      return sessionUser;
-    } catch {
-      const localGuest = await guestUser();
-      setUser(localGuest);
-      await initStore(localGuest.id);
-      return localGuest;
-    }
-  };
-
   const handleSignOut = async (): Promise<void> => {
     try {
       await api.auth.signout();
@@ -233,7 +208,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signUp: handleSignUp,
         signIn: handleSignIn,
         signInWithGoogle: handleSignInWithGoogle,
-        signInAsGuest: handleSignInAsGuest,
         signOut: handleSignOut,
         updateProfile: handleUpdateProfile,
       }}

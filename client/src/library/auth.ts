@@ -161,18 +161,6 @@ export async function signInUser({ email, password }: SignInData): Promise<User>
   return sessionUser;
 }
 
-export async function guestUser(): Promise<User> {
-  const guest: User = {
-    id: `usr_guest_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    name: "Studio Guest",
-    email: `guest_${Date.now()}@fitynx.local`,
-    provider: "email",
-    createdAt: new Date().toISOString(),
-  };
-  setCurrentSession(guest);
-  return guest;
-}
-
 export async function signOutUser(): Promise<void> {
   setCurrentSession(null);
 }

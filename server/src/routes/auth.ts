@@ -128,28 +128,6 @@ router.post("/signin", async (req, res): Promise<void> => {
   }
 });
 
-// Instant guest session
-router.post("/guest", async (_req, res): Promise<void> => {
-  try {
-    const now = new Date().toISOString();
-    const guestUser: UserRecord = {
-      id: `usr_guest_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      name: "Studio Guest",
-      email: `guest_${Date.now()}@fitynx.local`,
-      provider: "email",
-      createdAt: now,
-      updatedAt: now,
-    };
-    db.createUser(guestUser);
-    const token = generateToken(guestUser);
-    const safeUser = db.toSafeUser(guestUser);
-    res.status(201).json({ user: safeUser, token });
-  } catch (err) {
-    console.error("Guest session error:", err);
-    res.status(500).json({ error: "Failed to create guest session" });
-  }
-});
-
 function getGoogleClientId(): string | null {
   const raw = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID;
   return raw && raw.trim() ? raw.trim() : null;

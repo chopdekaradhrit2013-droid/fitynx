@@ -15,7 +15,6 @@ const SECTIONS = [
     body: [
       "Account details: When you create an account with email and password, we store your name, email address, and a securely hashed credential. When you sign in with Google, we receive your Google profile name, email address, and profile photo URL solely to authenticate you and display your profile inside the studio.",
       "Wardrobe & outfit data: Garment photographs, names, categories, detected colors, saved outfits, notes, and trip plans that you add to your wardrobe.",
-      "Guest mode: If you continue as a guest, your wardrobe is stored locally on your browser without linking to an external identity.",
     ],
   },
   {

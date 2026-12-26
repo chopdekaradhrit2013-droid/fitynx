@@ -19,7 +19,7 @@ const SECTIONS = [
   {
     title: "3. Accounts & Acceptable Use",
     body: [
-      "You may use FITYNX via guest mode, an email/password account, or Google Sign-In. You are responsible for maintaining the confidentiality of your account credentials and any activity performed under your session.",
+      "You may use FITYNX with an email/password account or Google Sign-In. You are responsible for maintaining the confidentiality of your account credentials and any activity performed under your session.",
       "You agree not to upload illegal, infringing, or harmful content, abuse or attempt to circumvent API rate limits, or scrape or disrupt the Service.",
     ],
   },
